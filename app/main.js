@@ -38,7 +38,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1180,
     height: 860,
-    title: '津贴材料生成器',
+    title: '模板替换工具',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

@@ -23,10 +23,11 @@ Grab the archive for your platform from [Releases](../../releases) — no runtim
 
 | File | Platform |
 |---|---|
-| `津贴材料生成器-x.y.z-win.zip` | Windows 10/11 x64 |
-| `stipend-material-generator-x.y.z-arm64.zip` | Kylin V10 / Phytium ARM64 (Linux) |
+| `模板替换工具-x.y.z-win.zip` | Windows 10/11 x64 |
+| `template-replacer-x.y.z-arm64.zip` | Kylin V10 / Phytium ARM64 (Linux) |
 
-Linux (Kylin): run `./stipend-material-generator`, then optionally `bash install-desktop-entry.sh` to add a desktop menu entry.
+- Windows: run `模板替换工具.exe` after extracting
+- Linux (Kylin): run `./template-replacer`, then optionally `bash install-desktop-entry.sh` to add a desktop menu entry
 
 ## 🚀 Usage
 

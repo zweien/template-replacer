@@ -33,11 +33,11 @@
 
 | 文件 | 平台 |
 |---|---|
-| `津贴材料生成器-x.y.z-win.zip` | Windows 10/11 x64 |
-| `stipend-material-generator-x.y.z-arm64.zip` | 麒麟 V10 / 飞腾 ARM64（Linux） |
+| `模板替换工具-x.y.z-win.zip` | Windows 10/11 x64 |
+| `template-replacer-x.y.z-arm64.zip` | 麒麟 V10 / 飞腾 ARM64（Linux） |
 
-- Windows：解压后运行 `津贴材料生成器.exe`
-- 麒麟：解压后执行 `./stipend-material-generator`（如遇 sandbox 报错，改用 `--no-sandbox` 参数）
+- Windows：解压后运行 `模板替换工具.exe`
+- 麒麟：解压后执行 `./template-replacer`（如遇 sandbox 报错，改用 `--no-sandbox` 参数；`bash install-desktop-entry.sh` 可加入应用菜单）
 
 ## 📸 界面预览
 

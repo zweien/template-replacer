@@ -3,7 +3,7 @@
 # 用法：把应用解压到任意目录后，在该目录执行： bash install-desktop-entry.sh
 set -e
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-BIN="$APP_DIR/stipend-material-generator"
+BIN="$APP_DIR/template-replacer"
 ICON="$APP_DIR/build/icon.png"
 [ -x "$BIN" ] || { echo "未找到可执行文件 $BIN，请确认解压完整"; exit 1; }
 

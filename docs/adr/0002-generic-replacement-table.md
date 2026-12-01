@@ -9,3 +9,5 @@
 - 旧 store.json（unitFields/mappings/unitName）读取时自动合并迁移进 replacements
 - 用户可在界面上为任意新占位符建字段，不需要改代码——新场景（其他公文模板）零开发接入
 - 「津贴材料生成器」仍为产品名（用户命名决定），能力泛化后如需更名只涉及 productName 与文档
+
+> 更新（2026-12，v1.4.1）：应用已按预期更名为「模板替换工具」（Template Replacer），Windows 可执行文件、Linux 二进制（template-replacer）、窗口标题与文档同步替换。

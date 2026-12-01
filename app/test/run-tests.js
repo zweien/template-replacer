@@ -123,7 +123,7 @@ eq(scan.month, '2026年11月', '文件名解析月份');
 
 // ---------- 3. 真实模板包：生成 + 安全网复扫 ----------
 console.log('[3] generate: 生成与验证');
-const outDir = process.argv[3] || path.join(os.tmpdir(), 'stipend-test-out');
+const outDir = process.argv[3] || path.join(os.tmpdir(), 'template-replacer-test-out');
 fs.rmSync(outDir, { recursive: true, force: true });
 
 const FULLNAMES = FX.fullnames;

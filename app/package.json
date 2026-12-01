@@ -1,8 +1,8 @@
 {
-  "name": "stipend-material-generator",
-  "productName": "津贴材料生成器",
-  "version": "1.4.0",
-  "description": "替换研究生助研津贴发放材料模板中的占位符，生成成品（Windows + 麒麟/飞腾ARM，离线）",
+  "name": "template-replacer",
+  "productName": "模板替换工具",
+  "version": "1.4.1",
+  "description": "完全离线的通用模板占位符替换工具（Word/Excel，正向与反向；Windows + 麒麟/飞腾ARM）",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -17,8 +17,8 @@
     "adm-zip": "^0.5.16"
   },
   "build": {
-    "appId": "com.local.stipendgen",
-    "productName": "津贴材料生成器",
+    "appId": "com.local.templatereplacer",
+    "productName": "模板替换工具",
     "asar": false,
     "directories": {
       "output": "dist"
