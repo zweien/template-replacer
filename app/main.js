@@ -7,7 +7,7 @@ const fs = require('fs');
 const store = require('./lib/store');
 const { resolveToken } = require('./lib/resolve');
 const { parseMappingFile, exportMappingsFile } = require('./lib/importer');
-const { scanSource, scanReverse, generate, isOfficeFile } = require('./lib/ooxml');
+const { scanSource, scanReverse, generate, previewSource, isOfficeFile } = require('./lib/ooxml');
 
 // 反向替换对：替换表中所有非空「值 → 键」，按值长度降序（长词优先，避免子串遮蔽）
 function buildReversePairs() {
@@ -34,10 +34,12 @@ const dataDir = app.isPackaged
 let win = null;
 
 function createWindow() {
+  const iconPath = path.join(__dirname, 'build', 'icon.png');
   win = new BrowserWindow({
     width: 1180,
     height: 860,
     title: '津贴材料生成器',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -47,6 +49,42 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  const shotIdx = process.argv.indexOf('--screenshot');
+  if (shotIdx !== -1) {
+    const outPath = process.argv[shotIdx + 1];
+    const demoIdx = process.argv.indexOf('--demo');
+    const demoDir = demoIdx !== -1 ? process.argv[demoIdx + 1] : null;
+    const previewIdx = process.argv.indexOf('--preview-token');
+    const previewToken = previewIdx !== -1 ? process.argv[previewIdx + 1] : null;
+    win.webContents.once('did-finish-load', async () => {
+      setTimeout(async () => {
+        try {
+          if (demoDir) {
+            const script = `(async () => {
+              await scanPath(${JSON.stringify(demoDir)});
+              ${previewToken ? `await togglePreview(${JSON.stringify(previewToken)});` : ''}
+              ${previewToken ? `document.getElementById('preview-box').scrollIntoView({ block: 'center' });` : ''}
+              await new Promise((r) => setTimeout(r, 400));
+            })()`;
+            await win.webContents.executeJavaScript(script, true);
+          }
+          win.show();
+          win.focus();
+          win.moveTop();
+          await new Promise((r) => setTimeout(r, 600));
+          const image = await win.webContents.capturePage();
+          const buffer = image.toPNG();
+          fs.mkdirSync(path.dirname(outPath), { recursive: true });
+          fs.writeFileSync(outPath, buffer);
+          console.log('SCREENSHOT_SAVED ' + outPath);
+        } catch (e) {
+          console.log('SCREENSHOT_FAIL ' + e.message);
+        }
+        app.quit();
+      }, 1500);
+    });
+    return;
+  }
   if (process.argv.includes('--smoke')) {
     win.webContents.once('did-finish-load', () => {
       console.log('SMOKE_OK');
@@ -97,7 +135,33 @@ function aggregateTokens(templates) {
 }
 
 ipcMain.handle('store:load', () => store.load(dataDir));
-ipcMain.handle('store:save', (_e, data) => { store.save(dataDir, data); return { ok: true }; });
+ipcMain.handle('store:save', (_e, data) => { store.saveActive(dataDir, data.replacements || {}); return { ok: true }; });
+
+function profileResult(loaded) {
+  return { ok: true, active: loaded.active, profiles: Object.keys(loaded.profiles), replacements: loaded.replacements };
+}
+ipcMain.handle('profile:switch', (_e, name) => {
+  try { return profileResult(store.switchProfile(dataDir, name)); } catch (err) { return { error: err.message }; }
+});
+ipcMain.handle('profile:add', (_e, name) => {
+  try { return profileResult(store.addProfile(dataDir, name)); } catch (err) { return { error: err.message }; }
+});
+ipcMain.handle('profile:rename', (_e, oldName, newName) => {
+  try { return profileResult(store.renameProfile(dataDir, oldName, newName)); } catch (err) { return { error: err.message }; }
+});
+ipcMain.handle('profile:delete', (_e, name) => {
+  try { return profileResult(store.deleteProfile(dataDir, name)); } catch (err) { return { error: err.message }; }
+});
+
+ipcMain.handle('preview', (_e, sourcePath, mode) => {
+  try {
+    const kind = sourceKind(sourcePath);
+    const op = mode === 'reverse' ? { reverse: buildReversePairs() } : { forward: true };
+    return { ok: true, ...previewSource(sourcePath, kind, op) };
+  } catch (err) {
+    return { error: '预览失败：' + err.message };
+  }
+});
 
 ipcMain.handle('dialog:pickZip', async () => {
   const r = await dialog.showOpenDialog(win, {

@@ -14,7 +14,18 @@
 
   <main>
     <section class="card">
-      <h2>替换表（占位符名 → 替换值）</h2>
+      <div class="card-head">
+        <h2>替换表（占位符名 → 替换值）</h2>
+        <span id="profile-count"></span>
+      </div>
+      <div class="profile-row">
+        <label>替换表</label>
+        <select id="profile-select"></select>
+        <input id="profile-name" type="text" placeholder="新替换表名称 / 重命名目标" />
+        <button id="profile-add-btn" type="button">新建</button>
+        <button id="profile-rename-btn" type="button">重命名</button>
+        <button id="profile-delete-btn" type="button">删除当前</button>
+      </div>
       <table id="table-table">
         <thead>
           <tr><th style="width:240px">占位符名</th><th>替换值</th><th></th></tr>
@@ -49,10 +60,11 @@
         <h3>占位符清单</h3>
         <table id="token-table">
           <thead>
-            <tr><th>状态</th><th>占位符名</th><th>处数</th><th>替换为</th></tr>
+            <tr><th>状态</th><th>占位符名</th><th>处数</th><th>替换为</th><th></th></tr>
           </thead>
           <tbody id="token-body"></tbody>
         </table>
+        <div id="preview-box" class="hidden"></div>
 
         <div class="gen-row">
           <label>成品目录名</label>

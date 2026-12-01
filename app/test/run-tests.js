@@ -6,7 +6,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { processXml, collectTokens, replaceLiterals, collectLiterals } = require('../lib/engine');
+const { processXml, collectTokens, replaceLiterals, collectLiterals, collectTokenOccurrences, collectLiteralOccurrences } = require('../lib/engine');
 const { scanSource, generate, processOfficeBuffer } = require('../lib/ooxml');
 
 let failed = 0;
@@ -258,6 +258,22 @@ const AdmZipSF = require('adm-zip');
   fs.rmSync(sfOut, { recursive: true, force: true });
   fs.rmSync(revOut, { recursive: true, force: true });
   fs.unlinkSync(tmpDocx);
+}
+
+// ---------- 7. 预览：位置与上下文收集 ----------
+console.log('[7] engine: 预览位置收集');
+{
+  const xml = '<w:p><w:r><w:t>前文{{项</w:t></w:r><w:r><w:t>目A-zx}}后文</w:t></w:r></w:p>';
+  const occ = collectTokenOccurrences(xml);
+  eq(occ.length, 1, '7a 占位符位置收集（跨 run）');
+  eq(occ[0].name, '项目A-zx', '7a 识别名称');
+  check(occ[0].before.includes('前文'), '7a 前文上下文');
+  check(occ[0].after.includes('后文'), '7a 后文上下文');
+}
+{
+  const occ = collectLiteralOccurrences('<w:t>某某项目B研究</w:t>', [{ search: '项目B', replace: 'X' }]);
+  eq(occ.length, 1, '7b 字面量位置收集');
+  check(occ[0].before.includes('某某'), '7b 前文上下文');
 }
 
 console.log(failed ? `\n${failed} 项失败` : '\n全部通过');

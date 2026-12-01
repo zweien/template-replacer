@@ -1,20 +1,21 @@
 'use strict';
-// 渲染进程逻辑：模式切换（正向：占位符→值；反向：值→键）
-// + 选包 → 清单 → 生成 主流程 + 统一替换表编辑/导入/导出。
+// 渲染进程逻辑：模式切换（正向/反向）+ 主流程（选包 → 清单/预览/补录 → 生成）
+// + 多替换表 profile 管理 + 替换表编辑/导入/导出。
 
 const $ = (id) => document.getElementById(id);
 
-let store = { replacements: {} };
+let store = { profiles: { '默认': {} }, active: '默认', replacements: {} };
 let scan = null;            // api.scan 的结果
 let mode = 'forward';       // 'forward' | 'reverse'
 let adhoc = {};             // 正向：未匹配占位符的当场输入 {token: 值}
 let persist = {};           // 正向：{token: 是否存入替换表}
+let previewData = null;     // api.preview 的结果缓存（按 scan+mode 失效）
+let activePreviewToken = null;
 
-function saveStore() { window.api.saveStore(store); }
+function saveStore() { window.api.saveStore({ replacements: store.replacements }); }
 
 // 与 lib/resolve.js 同逻辑的界面预览副本（沙箱 preload 不能 require 本地模块），
 // 修改解析规则时两处需同步。
-// 规则：① 整串精确 ② 前缀兜底（占位符名以「键-」开头时用该键的值，取最长键）
 function resolveToken(token, replacements) {
   if (Object.prototype.hasOwnProperty.call(replacements, token)) {
     const v = String(replacements[token] || '').trim();
@@ -31,7 +32,6 @@ function resolveToken(token, replacements) {
   return best;
 }
 
-// 正向：返回 { value, rule, key? } 或 null（未解析）。rule: exact|prefix|adhoc
 function tokenResolved(token) {
   const mapped = resolveToken(token, store.replacements);
   if (mapped) return mapped;
@@ -39,7 +39,54 @@ function tokenResolved(token) {
   return a ? { value: a, rule: 'adhoc' } : null;
 }
 
-// ---------- 替换表 ----------
+// ---------- 替换表 profile ----------
+function renderProfiles() {
+  const sel = $('profile-select');
+  sel.textContent = '';
+  for (const name of Object.keys(store.profiles)) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    if (name === store.active) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  $('profile-count').textContent = `替换表 ${Object.keys(store.replacements).length} 项 · 数据保存在应用旁 data/store.json`;
+}
+
+async function profileOp(fn, name, name2) {
+  const r = await fn(name, name2);
+  if (r && r.error) { log(r.error, true); return; }
+  applyLoaded(r);
+}
+
+function applyLoaded(r) {
+  store = { profiles: {}, active: r.active, replacements: {} };
+  for (const [k, v] of Object.entries(r.profiles)) store.profiles[k] = v;
+  store.replacements = r.replacements || {};
+  renderStore();
+  renderProfiles();
+  renderTokens();
+}
+
+async function onProfileAdd() {
+  const name = $('profile-name').value.trim();
+  if (!name) { log('请先在右侧输入框填写新替换表名称', true); return; }
+  await profileOp(window.api.profileAdd, name);
+  $('profile-name').value = '';
+}
+
+async function onProfileRename() {
+  const name = $('profile-name').value.trim();
+  if (!name) { log('请先在右侧输入框填写新名称', true); return; }
+  await profileOp(window.api.profileRename, store.active, name);
+  $('profile-name').value = '';
+}
+
+async function onProfileDelete() {
+  await profileOp(window.api.profileDelete, store.active);
+}
+
+// ---------- 替换表编辑 ----------
 function renderStore() {
   const tbody = $('table-body');
   tbody.textContent = '';
@@ -77,9 +124,7 @@ function renderStore() {
     tr.append(tdToken, tdValue, tdOp);
     tbody.appendChild(tr);
   }
-
-  $('store-hint').textContent =
-    `替换表 ${Object.keys(store.replacements).length} 项 · 数据保存在应用旁 data/store.json`;
+  $('profile-count').textContent = `替换表 ${Object.keys(store.replacements).length} 项 · 数据保存在应用旁 data/store.json`;
 }
 
 function addEntry() {
@@ -98,9 +143,8 @@ async function importTable() {
   const r = await window.api.importMappings();
   if (!r || r.canceled) return;
   if (r.error) { log(r.error, true); return; }
-  log(`导入完成：${r.rows} 行有效（新增 ${r.added}，更新 ${r.updated}${r.skipped ? `，跳过 ${r.skipped}` : ''}），替换表现共 ${r.total} 项`);
-  store = await window.api.loadStore();
-  renderStore();
+  log(`导入完成：${r.rows} 行有效（新增 ${r.added}，更新 ${r.updated}${r.skipped ? `，跳过 ${r.skipped}` : ''}）→ 替换表「${store.active}」现共 ${r.total} 项`);
+  await reloadStore();
   if (scan) renderTokens();
 }
 
@@ -108,12 +152,17 @@ async function exportTable() {
   const r = await window.api.exportMappings();
   if (!r || r.canceled) return;
   if (r.error) { log(r.error, true); return; }
-  log(`已导出 ${r.count} 项替换表：${r.path}`);
+  log(`已导出替换表「${store.active}」共 ${r.count} 项：${r.path}`);
+}
+
+async function reloadStore() {
+  const r = await window.api.loadStore();
+  applyLoaded(r);
 }
 
 // ---------- 占位符/替换值清单 ----------
 function renderTokens() {
-  if (!scan) return; // 未选模板包时清单区为空，避免空指针
+  if (!scan) return;
   const tbody = $('token-body');
   tbody.textContent = '';
   const entries = Object.entries(scan.tokens).sort((a, b) => a[0].localeCompare(b[0], 'zh'));
@@ -127,9 +176,14 @@ function renderTokens() {
     const tdCount = document.createElement('td');
     tdCount.textContent = String(count);
     const tdValue = document.createElement('td');
+    const tdLoc = document.createElement('td');
+    const locBtn = document.createElement('button');
+    locBtn.type = 'button';
+    locBtn.textContent = '位置';
+    locBtn.addEventListener('click', () => togglePreview(token));
+    tdLoc.appendChild(locBtn);
 
     if (mode === 'reverse') {
-      // 值 → 键：列出替换表「值」在文档中的出现情况
       const key = Object.keys(store.replacements).find((k) => String(store.replacements[k] || '').trim() === token);
       tdStatus.className = count > 0 ? 'status-ok' : 'status-skip';
       tdStatus.textContent = count > 0 ? '✓' : '－';
@@ -143,7 +197,6 @@ function renderTokens() {
       } else if (resolved && resolved.rule === 'prefix') {
         tdValue.textContent = `${resolved.value}（经「${resolved.key}」前缀匹配）`;
       } else {
-        // 本次补录或未解析：始终保留输入框（键入时不重建行，避免丢失焦点）
         const input = document.createElement('input');
         input.type = 'text';
         input.className = 'token-input';
@@ -151,7 +204,6 @@ function renderTokens() {
         input.value = adhoc[token] || '';
         input.addEventListener('input', () => {
           adhoc[token] = input.value;
-          // 就地更新状态图标与生成按钮，不重建表格
           const now = tokenResolved(token);
           tdStatus.textContent = now ? '✓' : '✗';
           tdStatus.className = now ? 'status-ok' : 'status-bad';
@@ -163,14 +215,14 @@ function renderTokens() {
         label.className = 'persist-label';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        cb.checked = persist[token] !== false; // 默认勾选
+        cb.checked = persist[token] !== false;
         cb.addEventListener('change', () => { persist[token] = cb.checked; });
         label.append(cb, document.createTextNode('存入替换表'));
         tdValue.appendChild(label);
       }
     }
 
-    tr.append(tdStatus, tdName, tdCount, tdValue);
+    tr.append(tdStatus, tdName, tdCount, tdValue, tdLoc);
     tbody.appendChild(tr);
   }
 
@@ -193,14 +245,94 @@ function log(msg, isErr) {
   el.scrollTop = el.scrollHeight;
 }
 
+// ---------- 预览：替换位置 ----------
+async function ensurePreviewData() {
+  if (previewData && previewData.mode === mode && previewData.source === scan.sourcePath) return previewData.data;
+  const r = await window.api.preview(scan.sourcePath, mode);
+  if (r.error) { log(r.error, true); return null; }
+  previewData = { mode, source: scan.sourcePath, data: r };
+  return r;
+}
+
+async function togglePreview(token) {
+  if (!scan) return;
+  const box = $('preview-box');
+  if (activePreviewToken === token && !box.classList.contains('hidden')) {
+    box.classList.add('hidden');
+    activePreviewToken = null;
+    return;
+  }
+  activePreviewToken = token;
+  box.classList.remove('hidden');
+  box.textContent = '正在收集位置…';
+  const data = await ensurePreviewData();
+  if (!data || activePreviewToken !== token) return;
+  renderPreview(token, data);
+}
+
+function renderPreview(token, data) {
+  const box = $('preview-box');
+  box.textContent = '';
+  const head = document.createElement('div');
+  head.className = 'preview-head';
+  const title = document.createElement('strong');
+  title.textContent = `「${token}」的替换位置（${data.capped ? '超过上限，仅显示前 ' + data.total + ' 中的部分' : data.total + ' 处/全部来源文件'}）`;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '关闭';
+  close.addEventListener('click', () => { box.classList.add('hidden'); activePreviewToken = null; });
+  head.append(title, close);
+  box.appendChild(head);
+
+  let shown = 0;
+  for (const item of data.items) {
+    const hits = item.occurrences.filter((o) => (o.name || o.search) === token);
+    if (hits.length === 0) continue;
+    const fileLine = document.createElement('div');
+    fileLine.className = 'preview-file';
+    fileLine.textContent = item.rel;
+    box.appendChild(fileLine);
+    for (const o of hits.slice(0, 20)) {
+      const line = document.createElement('div');
+      line.className = 'preview-line';
+      line.append(
+        document.createTextNode('…' + o.before),
+        Object.assign(document.createElement('mark'), { textContent: token }),
+        document.createTextNode(o.after + '…'),
+      );
+      box.appendChild(line);
+      shown++;
+    }
+    if (hits.length > 20) {
+      const more = document.createElement('div');
+      more.className = 'preview-more';
+      more.textContent = `…该文件还有 ${hits.length - 20} 处`;
+      box.appendChild(more);
+    }
+  }
+  if (shown === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'preview-line';
+    empty.textContent = '没有找到该占位符/值的出现位置';
+    box.appendChild(empty);
+  }
+}
+
 // ---------- 主流程 ----------
 async function rescan() {
   if (!scan) return;
   const r = await window.api.scan(scan.sourcePath, mode);
   if (r.error) { log(r.error, true); return; }
+  applyScan(r);
+}
+
+function applyScan(r) {
   scan = r;
   adhoc = {};
   persist = {};
+  previewData = null;
+  activePreviewToken = null;
+  $('preview-box').classList.add('hidden');
   $('outdir-name').value = scan.outDirName;
   renderSourceInfo();
   $('tokens-area').classList.remove('hidden');
@@ -236,13 +368,7 @@ function renderSourceInfo() {
 async function scanPath(p) {
   const r = await window.api.scan(p, mode);
   if (r.error) { log(r.error, true); return; }
-  scan = r;
-  adhoc = {};
-  persist = {};
-  $('outdir-name').value = scan.outDirName;
-  renderSourceInfo();
-  $('tokens-area').classList.remove('hidden');
-  renderTokens();
+  applyScan(r);
 }
 
 async function pickAndScan(kind) {
@@ -253,35 +379,6 @@ async function pickAndScan(kind) {
       : await window.api.pickFolder();
   if (!p) return;
   await scanPath(p);
-}
-
-// 文件拖入：zip / docx / xlsx / 文件夹均可，等价于对应入口按钮
-function setupDragDrop() {
-  let dragDepth = 0;
-  window.addEventListener('dragover', (e) => e.preventDefault());
-  window.addEventListener('dragenter', (e) => {
-    e.preventDefault();
-    dragDepth++;
-    document.body.classList.add('drag-over');
-  });
-  window.addEventListener('dragleave', (e) => {
-    e.preventDefault();
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) document.body.classList.remove('drag-over');
-  });
-  window.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    dragDepth = 0;
-    document.body.classList.remove('drag-over');
-    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
-    if (files.length === 0) return;
-    const paths = files
-      .map((f) => { try { return window.api.pathForFile(f); } catch { return ''; } })
-      .filter(Boolean);
-    if (paths.length === 0) { log('拖入的内容不是本地文件', true); return; }
-    if (paths.length > 1) log(`一次处理一个来源，已使用第一个：${paths[0]}`);
-    await scanPath(paths[0]);
-  });
 }
 
 async function generate() {
@@ -314,9 +411,7 @@ async function generate() {
     }
   }
   log(`完成：${r.outDir}`);
-  // 当场补录可能已写入替换表，刷新编辑区
-  store = await window.api.loadStore();
-  renderStore();
+  await reloadStore();
   renderTokens();
 }
 
@@ -326,6 +421,35 @@ function setMode(next) {
   $('mode-reverse').classList.toggle('active', mode === 'reverse');
   if (scan) rescan();
   else renderTokens();
+}
+
+// 文件拖入：zip / docx / xlsx / 文件夹均可，等价于对应入口按钮
+function setupDragDrop() {
+  let dragDepth = 0;
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    document.body.classList.add('drag-over');
+  });
+  window.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) document.body.classList.remove('drag-over');
+  });
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('drag-over');
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (files.length === 0) return;
+    const paths = files
+      .map((f) => { try { return window.api.pathForFile(f); } catch { return ''; } })
+      .filter(Boolean);
+    if (paths.length === 0) { log('拖入的内容不是本地文件', true); return; }
+    if (paths.length > 1) log(`一次处理一个来源，已使用第一个：${paths[0]}`);
+    await scanPath(paths[0]);
+  });
 }
 
 function setupEvents() {
@@ -338,12 +462,15 @@ function setupEvents() {
   $('generate-btn').addEventListener('click', generate);
   $('mode-forward').addEventListener('click', () => setMode('forward'));
   $('mode-reverse').addEventListener('click', () => setMode('reverse'));
+  $('profile-select').addEventListener('change', () => profileOp(window.api.profileSwitch, $('profile-select').value));
+  $('profile-add-btn').addEventListener('click', onProfileAdd);
+  $('profile-rename-btn').addEventListener('click', onProfileRename);
+  $('profile-delete-btn').addEventListener('click', onProfileDelete);
   setupDragDrop();
 }
 
 (async function init() {
-  store = await window.api.loadStore();
-  renderStore();
+  await reloadStore();
   setupEvents();
   setMode('forward');
 })();

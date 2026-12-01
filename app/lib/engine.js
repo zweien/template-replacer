@@ -208,4 +208,89 @@ function collectTokens(xml) {
   return stats.found;
 }
 
-module.exports = { processXml, collectTokens, replaceLiterals, collectLiterals, xmlEscape };
+// ---------- 预览：收集出现位置及上下文 ----------
+
+// 从位置 from 向左收集 take 个文本层字符（跳过标签，不解码实体显示原样跳过）
+function collectLeft(xml, from, take) {
+  let out = '';
+  let i = from - 1;
+  while (i >= 0 && out.length < take) {
+    if (xml[i] === '>') {
+      const lt = xml.lastIndexOf('<', i);
+      if (lt === -1) break;
+      i = lt - 1;
+      continue;
+    }
+    if (xml[i] === '<') break; // 标签开口，停止
+    out = xml[i] + out;
+    i--;
+  }
+  return out;
+}
+
+function collectRight(xml, from, take) {
+  let out = '';
+  let i = from;
+  while (i < xml.length && out.length < take) {
+    if (xml[i] === '<') {
+      const gt = xml.indexOf('>', i);
+      if (gt === -1) break;
+      i = gt + 1;
+      continue;
+    }
+    out += xml[i];
+    i++;
+  }
+  return out;
+}
+
+// 占位符出现位置：[{ name, before, after }]（before/after 为文本层上下文）
+function collectTokenOccurrences(xml, take = 16) {
+  const out = [];
+  let pos = 0;
+  for (;;) {
+    const i = xml.indexOf('{{', pos);
+    if (i === -1) break;
+    const span = extractSpanName(xml, i);
+    if (!span) { pos = i + 2; continue; }
+    out.push({
+      name: span.name,
+      before: collectLeft(xml, i, take).replace(/\s+/g, ' '),
+      after: collectRight(xml, span.end, take).replace(/\s+/g, ' '),
+    });
+    pos = span.end;
+  }
+  return out;
+}
+
+// 字面量出现位置：[{ search, before, after }]
+function collectLiteralOccurrences(xml, pairs, take = 16) {
+  const out = [];
+  for (const p of pairs) {
+    if (!p.search) continue;
+    let pos = 0;
+    for (;;) {
+      if (pos >= xml.length) break;
+      if (xml[pos] === '<') {
+        const gt = xml.indexOf('>', pos);
+        if (gt === -1) break;
+        pos = gt + 1;
+        continue;
+      }
+      const end = matchLiteral(xml, pos, p.search);
+      if (end !== null) {
+        out.push({
+          search: p.search,
+          before: collectLeft(xml, pos, take).replace(/\s+/g, ' '),
+          after: collectRight(xml, end, take).replace(/\s+/g, ' '),
+        });
+        pos = end;
+      } else {
+        pos++;
+      }
+    }
+  }
+  return out;
+}
+
+module.exports = { processXml, collectTokens, replaceLiterals, collectLiterals, collectTokenOccurrences, collectLiteralOccurrences, xmlEscape };

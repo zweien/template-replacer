@@ -1,5 +1,7 @@
 # Template Replacer 模板替换工具
 
+[English](README_EN.md) | 简体中文
+
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%20Kylin%20V10%20ARM64-blue)](#-安装)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Tests](https://img.shields.io/badge/tests-80%2B%20passing-brightgreen)](#-从源码构建)
@@ -37,7 +39,15 @@
 - Windows：解压后运行 `津贴材料生成器.exe`
 - 麒麟：解压后执行 `./stipend-material-generator`（如遇 sandbox 报错，改用 `--no-sandbox` 参数）
 
-<!-- TODO: 截图（主界面 / 占位符清单 / 反向模式） -->
+## 📸 界面预览
+
+**主界面**：替换表编辑、多表切换、导入导出
+
+![主界面](docs/screenshots/main.png)
+
+**占位符清单与替换位置预览**（生成前逐处核对上下文）
+
+![替换位置预览](docs/screenshots/preview.png)
 
 ## 🚀 使用
 
@@ -114,10 +124,12 @@ Word 可能把 `{{xx}}` 拆到多个文本片段（run），本工具已自动�
 
 ## 🗺 Roadmap
 
-- [ ] 界面截图与英文 README
-- [ ] 替换预览（生成前高亮替换位置）
-- [ ] 多替换表 profile 切换（不同文档场景）
-- [ ] 应用图标与 .desktop 桌面项
+- [x] 界面截图与英文 README
+- [x] 替换预览（生成前高亮替换位置）
+- [x] 多替换表 profile 切换（不同文档场景）
+- [x] 应用图标与 .desktop 桌面项
+- [ ] GitHub Actions 双平台自动构建与 Release 附件
+- [ ] 替换历史记录与回滚
 
 ## 🤝 贡献
 

@@ -1,13 +1,14 @@
 {
   "name": "stipend-material-generator",
   "productName": "津贴材料生成器",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "description": "替换研究生助研津贴发放材料模板中的占位符，生成成品（Windows + 麒麟/飞腾ARM，离线）",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "test": "node test/run-tests.js && node test/import-tests.js",
     "test:real": "node test/run-tests.js",
+    "icons": "node scripts/make-icon.js",
     "dist:win": "electron-builder --win --x64",
     "dist:linux": "electron-builder --linux --arm64"
   },
@@ -30,7 +31,8 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "icon": "build/icon.ico"
     },
     "linux": {
       "target": [
@@ -41,7 +43,18 @@
           ]
         }
       ],
-      "category": "Office"
+      "category": "Office",
+      "icon": "build/icon.png",
+      "extraFiles": [
+        {
+          "from": "linux",
+          "to": "."
+        },
+        {
+          "from": "build/icon.png",
+          "to": "build/icon.png"
+        }
+      ]
     }
   },
   "devDependencies": {

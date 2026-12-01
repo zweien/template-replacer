@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const AdmZip = require('adm-zip');
-const { processXml, collectTokens, replaceLiterals, collectLiterals } = require('./engine');
+const { processXml, collectTokens, replaceLiterals, collectLiterals, collectTokenOccurrences, collectLiteralOccurrences } = require('./engine');
 
 const OFFICE_EXTS = ['.docx', '.xlsx'];
 
@@ -146,4 +146,35 @@ function generate(sourcePath, kind, outDir, op) {
   return result;
 }
 
-module.exports = { scanSource, scanReverse, generate, isOfficeFile, processOfficeBuffer };
+// 预览：收集占位符/字面量的出现位置及上下文（不写文件）。
+// op: { forward: true } | { reverse: pairs }；cap 总条数上限。
+// 返回 { items: [{ rel, occurrences: [{name|search, before, after}] }], total, capped }
+function previewSource(sourcePath, kind, op, cap = 300) {
+  const files = listFiles(sourcePath, kind);
+  const items = [];
+  let total = 0;
+  let capped = false;
+  for (const f of files) {
+    if (!isOfficeFile(f.rel)) continue;
+    const zip = new AdmZip(f.data);
+    const occurrences = [];
+    for (const entry of zip.getEntries()) {
+      if (entry.isDirectory || !entry.entryName.toLowerCase().endsWith('.xml')) continue;
+      const xml = entry.getData().toString('utf8');
+      const found = op.forward
+        ? collectTokenOccurrences(xml)
+        : collectLiteralOccurrences(xml, op.reverse);
+      for (const o of found) {
+        if (total >= cap) { capped = true; break; }
+        occurrences.push(o);
+        total++;
+      }
+      if (capped) break;
+    }
+    if (occurrences.length > 0) items.push({ rel: f.rel, occurrences });
+    if (capped) break;
+  }
+  return { items, total, capped };
+}
+
+module.exports = { scanSource, scanReverse, generate, previewSource, isOfficeFile, processOfficeBuffer };

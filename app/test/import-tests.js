@@ -234,9 +234,9 @@ const os = require('os');
 {
   const store = require('../lib/store');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-test-'));
-  store.save(dir, { replacements: { '单位名称': '某中心', '项目A-zsx': '全称一' } });
+  store.saveActive(dir, { '单位名称': '某中心', '项目A-zsx': '全称一' });
   const loaded = store.load(dir);
-  eq(loaded.replacements, { '单位名称': '某中心', '项目A-zsx': '全称一' }, '新格式 save→load 回环');
+  eq(loaded.replacements, { '单位名称': '某中心', '项目A-zsx': '全称一' }, 'saveActive→load 回环');
   // 旧格式迁移：unitFields + mappings 合并；mappings 覆盖同键
   fs.writeFileSync(path.join(dir, 'store.json'), JSON.stringify({
     unitFields: { '单位名称': '旧单位', '中心名': '旧中心' },
@@ -257,6 +257,35 @@ const os = require('os');
   // 损坏文件 → 空表不崩溃
   fs.writeFileSync(path.join(dir, 'store.json'), '{broken');
   eq(store.load(dir).replacements, {}, '损坏文件返回空表');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ---------- 7. store 多替换表 profile ----------
+console.log('[7] store: 多替换表 profile');
+const os7 = require('os');
+{
+  const store = require('../lib/store');
+  const dir = fs.mkdtempSync(path.join(os7.tmpdir(), 'store-profile-'));
+  fs.writeFileSync(path.join(dir, 'store.json'), JSON.stringify({ replacements: { '单位名称': '某中心' } }));
+  let s = store.load(dir);
+  eq(Object.keys(s.profiles), ['默认'], '旧单表迁移为默认 profile');
+  eq(s.active, '默认', '激活默认 profile');
+
+  store.addProfile(dir, '其他场景');
+  s = store.switchProfile(dir, '其他场景');
+  eq(s.active, '其他场景', '切换 profile');
+  store.saveActive(dir, { '键X': '值X' });
+  s = store.load(dir);
+  eq(s.replacements, { '键X': '值X' }, 'saveActive 写入激活 profile');
+  eq(s.profiles['默认'], { '单位名称': '某中心' }, '默认 profile 不受影响');
+
+  s = store.renameProfile(dir, '其他场景', '场景二');
+  eq(s.active, '场景二', '重命名保持激活');
+  check(!!s.profiles['场景二'], '重命名生效');
+
+  s = store.deleteProfile(dir, '场景二');
+  eq(s.active, '默认', '删除激活表后回到剩余第一个');
+  eq(Object.keys(s.profiles), ['默认'], '删除生效');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

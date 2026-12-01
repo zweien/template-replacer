@@ -65,6 +65,29 @@ td button { padding: 2px 8px; color: var(--bad); border-color: var(--line); }
 
 .status-skip { color: #9ca3af; }
 
+.card-head { display: flex; align-items: baseline; gap: 12px; }
+.card-head h2 { margin: 0 0 0; }
+#profile-count { color: #6b7280; font-size: 12px; }
+
+.profile-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.profile-row select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 140px; }
+.profile-row input { width: 220px; }
+
+#preview-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+.preview-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.preview-file { font-weight: 600; margin: 8px 0 4px; color: #374151; }
+.preview-line { font-family: Consolas, monospace; font-size: 12px; padding: 1px 0; color: #4b5563; word-break: break-all; }
+.preview-line mark { background: #fde68a; padding: 0 2px; border-radius: 2px; }
+.preview-more { color: #9ca3af; font-size: 12px; }
+
 #token-table td .name { font-family: Consolas, monospace; }
 .status-ok { color: var(--ok); font-weight: 600; }
 .status-bad { color: var(--bad); font-weight: 600; }
