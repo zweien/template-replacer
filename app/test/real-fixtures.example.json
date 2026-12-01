@@ -1,0 +1,18 @@
+{
+  "_说明": "真实模板测试的预期值样例（本文件为匿名化示例）。复制为 test/real-fixtures.json（该文件已被 gitignore，不会入库），按你的真实模板包填写后运行：npm run test:real -- <模板zip或文件夹路径>",
+  "summaryTokens": { "单位名称": 1, "项目A-zsx": 7, "项目B-abc": 11, "项目C-ls": 30, "项目D-mx": 1 },
+  "internAbsentToken": "项目D-mx",
+  "mxTokens": { "中心名": 1, "项目A-zsx": 1, "项目B-abc": 1, "项目C-ls": 1, "项目D-mx": 1 },
+  "smTokens": { "项目A-zsx": 1, "项目B-abc": 1, "项目C-ls": 1, "项目D-mx": 1 },
+  "fullnames": {
+    "单位名称": "测试单位名称",
+    "中心名": "测试中心名称",
+    "项目A-zsx": "【全称】项目A一",
+    "项目B-abc": "【全称】项目B二",
+    "项目C-ls": "【全称】项目C三",
+    "项目D-mx": "【全称】项目D四"
+  },
+  "sheetNameFragment": "2026.11 项目A-zsx-1",
+  "mxSampleToken": "项目A-zsx",
+  "mxCellPrefix": "课题名称："
+}

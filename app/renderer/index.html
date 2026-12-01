@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'" />
+  <title>津贴材料生成器</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>津贴材料生成器</h1>
+    <span id="store-hint"></span>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>替换表（占位符名 → 替换值）</h2>
+      <table id="table-table">
+        <thead>
+          <tr><th style="width:240px">占位符名</th><th>替换值</th><th></th></tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+      <div class="mapping-add">
+        <input id="add-token" type="text" placeholder="占位符名，如 单位名称、中心名、项目A-zsx" />
+        <input id="add-value" type="text" placeholder="替换值" />
+        <button id="add-btn" type="button">添加</button>
+        <button id="import-btn" type="button">导入替换表…</button>
+        <button id="export-btn" type="button">导出替换表…</button>
+      </div>
+      <p class="mapping-note">支持 .xlsx / .csv（首列键、次列值，或按表头自动识别；导入覆盖同名键，可导出传递给他人）。生成时先整串精确匹配，占位符名以「键-」开头时退回用该键的值（取最长键），所以只有简称类键的表也能用。</p>
+    </section>
+
+    <section class="card">
+      <h2>生成</h2>
+      <div class="mode-row">
+        <button id="mode-forward" type="button" class="mode-btn active">正向：占位符 → 值</button>
+        <button id="mode-reverse" type="button" class="mode-btn">反向：值 → 键</button>
+        <span class="mode-note">反向用于把成品里的全称换回键名（如简称）；全部条目参与，键原样写回</span>
+      </div>
+      <div class="pick-row">
+        <button id="pick-zip" type="button">选择 ZIP…</button>
+        <button id="pick-folder" type="button">选择文件夹…</button>
+        <button id="pick-file" type="button">选择单个文件…</button>
+        <span id="source-info"></span>
+      </div>
+
+      <div id="tokens-area" class="hidden">
+        <h3>占位符清单</h3>
+        <table id="token-table">
+          <thead>
+            <tr><th>状态</th><th>占位符名</th><th>处数</th><th>替换为</th></tr>
+          </thead>
+          <tbody id="token-body"></tbody>
+        </table>
+
+        <div class="gen-row">
+          <label>成品目录名</label>
+          <input id="outdir-name" type="text" />
+          <button id="generate-btn" type="button" disabled>生成</button>
+        </div>
+      </div>
+
+      <pre id="log" class="hidden"></pre>
+    </section>
+  </main>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

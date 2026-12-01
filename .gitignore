@@ -1,0 +1,20 @@
+# 依赖与构建产物
+node_modules/
+app/dist/
+
+# 运行数据（含用户的单位名称与替换表，勿入库）
+data/
+app/data/
+
+# 真实业务数据 —— 严禁入库
+*.zip
+成品-*/
+反向-*/
+替换表*.xlsx
+.inspect/
+.scratch/
+app/test/real-fixtures.json
+
+# 系统杂项
+Thumbs.db
+.DS_Store

@@ -1,0 +1,265 @@
+'use strict';
+// 导入与解析规则测试：resolveToken 规则 + importer（csv/xlsx）。
+
+const fs = require('fs');
+const path = require('path');
+const AdmZip = require('adm-zip');
+const { resolveToken } = require('../lib/resolve');
+const { parseCsvText, extractMappings, parseMappingFile } = require('../lib/importer');
+
+let failed = 0;
+function check(cond, msg) {
+  if (cond) console.log('  ok  ' + msg);
+  else { failed++; console.log('  FAIL ' + msg); }
+}
+function sortedKeyString(v) {
+  if (Array.isArray(v)) return '[' + v.map(sortedKeyString).join(',') + ']';
+  if (v && typeof v === 'object') {
+    return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + sortedKeyString(v[k])).join(',') + '}';
+  }
+  return JSON.stringify(v);
+}
+function eq(actual, expected, msg) {
+  check(sortedKeyString(actual) === sortedKeyString(expected), msg + '  实际=' + JSON.stringify(actual));
+}
+
+// ---------- 1. resolveToken 解析规则 ----------
+console.log('[1] resolveToken: 精确/前缀规则');
+{
+  const m = { '项目A-zsx': '全称B', '项目A': '全称A' };
+  const r = resolveToken('项目A-zsx', m);
+  eq([r.value, r.rule], ['全称B', 'exact'], '精确匹配优先于前缀');
+}
+{
+  const r = resolveToken('项目A-zsx', { '项目A': '全称A' });
+  eq([r.value, r.rule, r.key], ['全称A', 'prefix', '项目A'], '无精确时前缀兜底');
+}
+{
+  const r = resolveToken('项目A-zsx', { '典': '全称短', '项目A': '全称长' });
+  eq(r.value, '全称长', '多个前缀候选取最长简称');
+}
+{
+  eq(resolveToken('项目C-ls', { '项目B': 'X' }), null, '无匹配返回 null');
+}
+{
+  eq(resolveToken('项目A', { '项目A-zsx': 'B' }), null, '反向不匹配（键含后缀、token 不含）');
+}
+{
+  const r = resolveToken('项目A-abc', { '项目A-zsx': 'B' });
+  eq(r, null, '后缀不同的键不做前缀匹配（键必须本身是简称）');
+}
+
+// ---------- 2. CSV ----------
+console.log('[2] importer: CSV');
+{
+  const rows = parseCsvText('简称,全称\r\n项目A-zsx,全称一\r\n项目B,全称二\r\n');
+  const { mappings, rows: n } = extractMappings(rows);
+  eq(mappings, { '项目A-zsx': '全称一', '项目B': '全称二' }, 'CRLF + 表头识别');
+  eq(n, 2, '有效行数');
+}
+{
+  const rows = parseCsvText('项目A-zsx,全称三\n项目B,全称四');
+  const { mappings } = extractMappings(rows);
+  eq(mappings, { '项目A-zsx': '全称三', '项目B': '全称四' }, '无表头默认第1、2列');
+}
+{
+  const rows = parseCsvText('全称,简称\n全称X,项目A\n');
+  const { mappings } = extractMappings(rows);
+  eq(mappings, { '项目A': '全称X' }, '表头列序颠倒（全称在前）');
+}
+{
+  const rows = parseCsvText('"简称","全称"\n"带,逗号","全称,含逗号"\n');
+  const { mappings } = extractMappings(rows);
+  eq(mappings, { '带,逗号': '全称,含逗号' }, '引号包裹的字段');
+}
+{
+  // 环境支持 GBK 解码（Windows 中文 Excel 另存的 ANSI CSV 依赖它）
+  eq(new TextDecoder('gbk').decode(Buffer.from([0xd6, 0xd0])), '中', '环境支持 GBK 解码');
+}
+{
+  // 真实文件级测试：utf8 与 BOM
+  const tmp = path.join(__dirname, 'tmp-mapping.csv');
+  fs.writeFileSync(tmp, '简称,全称\n测试-kk,测试全称\n', 'utf8');
+  eq(parseMappingFile(tmp).mappings, { '测试-kk': '测试全称' }, 'csv 文件级 utf8');
+  fs.writeFileSync(tmp, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('简称,全称\n测试-kk,测试全称B\n', 'utf8')]));
+  eq(parseMappingFile(tmp).mappings, { '测试-kk': '测试全称B' }, 'csv 文件级 UTF-8 BOM');
+  fs.unlinkSync(tmp);
+}
+
+// ---------- 3. xlsx（构造极简包） ----------
+console.log('[3] importer: xlsx');
+function buildMinimalXlsx(shared, sheetXml) {
+  const zip = new AdmZip();
+  zip.addFile('[Content_Types].xml', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      <Default Extension="xml" ContentType="application/xml"/>
+      <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+      <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
+    </Types>`));
+  zip.addFile('_rels/.rels', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+    </Relationships>`));
+  zip.addFile('xl/workbook.xml', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+      <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+    </workbook>`));
+  zip.addFile('xl/_rels/workbook.xml.rels', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+    </Relationships>`));
+  const si = shared.map((s) => `<si><t>${s}</t></si>`).join('');
+  zip.addFile('xl/sharedStrings.xml', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${shared.length}" uniqueCount="${shared.length}">${si}</sst>`));
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${sheetXml}</worksheet>`));
+  return zip.toBuffer();
+}
+
+{
+  const buf = buildMinimalXlsx(
+    ['简称', '全称', '项目A-zsx', '全称一', '全称二'],
+    `<sheetData>
+      <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+      <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>
+      <row r="3"><c r="A3" t="inlineStr"><is><t>项目B</t></is></c><c r="B3" t="s"><v>4</v></c></row>
+    </sheetData>`);
+  const tmp = path.join(__dirname, 'tmp-mapping.xlsx');
+  fs.writeFileSync(tmp, buf);
+  const { mappings, rows } = parseMappingFile(tmp);
+  eq(mappings, { '项目A-zsx': '全称一', '项目B': '全称二' }, 'xlsx 共享字符串 + inlineStr + 表头');
+  eq(rows, 2, 'xlsx 有效行数');
+  fs.unlinkSync(tmp);
+}
+{
+  // 空单元格被跳过时按 r 属性定位（B 列留空）
+  const buf = buildMinimalXlsx(
+    ['项目A-zsx', '全称五'],
+    `<sheetData>
+      <row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row>
+    </sheetData>`);
+  const grid = require('../lib/importer').parseXlsxGrid(buf);
+  eq(grid[0], { '0': '项目A-zsx', '2': '全称五' }, 'r 属性定位列（B 空跳到 C）');
+}
+
+// ---------- 4. 统一替换表：导出回环 ----------
+console.log('[4] exporter: 导出并回读');
+const { exportMappingsFile } = require('../lib/importer');
+{
+  const table = {
+    '单位名称': '某某研究中心',
+    '中心名': '某某中心',
+    '项目A-zsx': '全称一',
+    '项目B': '全称三',
+  };
+  const tmpX = path.join(__dirname, 'tmp-export.xlsx');
+  const tmpC = path.join(__dirname, 'tmp-export.csv');
+  eq(exportMappingsFile(tmpX, table), 4, 'xlsx 导出条数');
+  eq(exportMappingsFile(tmpC, table), 4, 'csv 导出条数');
+  eq(parseMappingFile(tmpX).mappings, table, 'xlsx 导出→导入回环一致');
+  eq(parseMappingFile(tmpC).mappings, table, 'csv 导出→导入回环一致');
+  // 导出的文件自带表头（占位符名/替换值），应被表头识别跳过而非当成数据
+  const { rows } = parseMappingFile(tmpX);
+  eq(rows, 4, '导出表头不混入数据行');
+  fs.unlinkSync(tmpX);
+  fs.unlinkSync(tmpC);
+}
+
+// ---------- 5. xlsx 多 sheet：替换表不在第一个 sheet ----------
+console.log('[5] importer: 多 sheet 选择');
+function buildTwoSheetXlsx(shared, sheet1Xml, sheet2Xml) {
+  const zip = new AdmZip();
+  zip.addFile('[Content_Types].xml', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      <Default Extension="xml" ContentType="application/xml"/>
+      <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+      <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+      <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
+    </Types>`));
+  zip.addFile('_rels/.rels', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+    </Relationships>`));
+  zip.addFile('xl/workbook.xml', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+      <sheets><sheet name="封面" sheetId="1" r:id="rId1"/><sheet name="对应表" sheetId="2" r:id="rId2"/></sheets>
+    </workbook>`));
+  zip.addFile('xl/_rels/workbook.xml.rels', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+      <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+    </Relationships>`));
+  const si = shared.map((s) => `<si><t>${s}</t></si>`).join('');
+  zip.addFile('xl/sharedStrings.xml', Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${shared.length}" uniqueCount="${shared.length}">${si}</sst>`));
+  const wrap = (rows) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows}</sheetData></worksheet>`;
+  zip.addFile('xl/worksheets/sheet1.xml', Buffer.from(wrap(sheet1Xml)));
+  zip.addFile('xl/worksheets/sheet2.xml', Buffer.from(wrap(sheet2Xml)));
+  return zip.toBuffer();
+}
+{
+  const buf = buildTwoSheetXlsx(
+    ['项目A-zsx', '全称一', '项目B', '全称三'],
+    `<row r="1"><c r="A1" t="inlineStr"><is><t>某某单位替换说明（封面）</t></is></c></row>`,
+    `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+      <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>`);
+  const tmp = path.join(__dirname, 'tmp-two-sheet.xlsx');
+  fs.writeFileSync(tmp, buf);
+  const r = parseMappingFile(tmp);
+  eq(r.mappings, { '项目A-zsx': '全称一', '项目B': '全称三' }, '第二个 sheet 的替换表被识别');
+  eq(r.sheet, '对应表', '报告来源 sheet 名');
+  eq(r.rows, 2, '有效行数');
+  fs.unlinkSync(tmp);
+}
+
+// ---------- 6. store 读写回环与旧格式迁移 ----------
+console.log('[6] store: 回环与迁移');
+const os = require('os');
+{
+  const store = require('../lib/store');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-test-'));
+  store.save(dir, { replacements: { '单位名称': '某中心', '项目A-zsx': '全称一' } });
+  const loaded = store.load(dir);
+  eq(loaded.replacements, { '单位名称': '某中心', '项目A-zsx': '全称一' }, '新格式 save→load 回环');
+  // 旧格式迁移：unitFields + mappings 合并；mappings 覆盖同键
+  fs.writeFileSync(path.join(dir, 'store.json'), JSON.stringify({
+    unitFields: { '单位名称': '旧单位', '中心名': '旧中心' },
+    unitName: '更旧的单位',
+    mappings: { '项目B': '旧全称', '单位名称': '新单位' },
+  }));
+  eq(store.load(dir).replacements, {
+    '单位名称': '新单位',
+    '中心名': '旧中心',
+    '项目B': '旧全称',
+  }, '旧格式迁移且 mappings 优先');
+  // 混合：replacements 优先于旧字段
+  fs.writeFileSync(path.join(dir, 'store.json'), JSON.stringify({
+    mappings: { '项目B': '旧全称' },
+    replacements: { '项目B': '新全称' },
+  }));
+  eq(store.load(dir).replacements, { '项目B': '新全称' }, 'replacements 优先于旧字段');
+  // 损坏文件 → 空表不崩溃
+  fs.writeFileSync(path.join(dir, 'store.json'), '{broken');
+  eq(store.load(dir).replacements, {}, '损坏文件返回空表');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ---------- 汇总 ----------
+console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
+process.exit(failed ? 1 : 0);
