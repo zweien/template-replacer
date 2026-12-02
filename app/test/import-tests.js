@@ -289,6 +289,22 @@ const os7 = require('os');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// ---------- 8. 当场补录落表（默认勾选场景回归） ----------
+console.log('[8] store: persistAdhoc');
+{
+  const store = require('../lib/store');
+  const dir = fs.mkdtempSync(path.join(os7.tmpdir(), 'store-adhoc-'));
+  store.saveActive(dir, { '单位名称': '某中心' });
+  // 模拟：用户输入了两个新占位符的值，勾选框保持默认勾选（未点击）
+  const loaded = store.persistAdhoc(dir, ['新项目-kk', '空值项'], { '新项目-kk': '新项目全称', '空值项': '' });
+  eq(loaded.active, '默认', 'persistAdhoc 写入激活 profile');
+  eq(loaded.replacements, { '单位名称': '某中心', '新项目-kk': '新项目全称' }, '补录落表且空值跳过');
+  // 重复生成（覆盖）幂等
+  store.persistAdhoc(dir, ['新项目-kk'], { '新项目-kk': '新项目全称' });
+  eq(store.load(dir).replacements['新项目-kk'], '新项目全称', '重复落表幂等');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // ---------- 汇总 ----------
 console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
 process.exit(failed ? 1 : 0);

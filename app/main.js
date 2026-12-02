@@ -299,11 +299,9 @@ ipcMain.handle('generate', (_e, req) => {
     fs.mkdirSync(outDir, { recursive: true });
     const result = generate(sourcePath, kind, outDir, op);
 
-    // 当场补录并勾选「存入替换表」的，写入持久化数据（仅正向）
+    // 当场补录并勾选「存入替换表」的，写入当前激活替换表（仅正向）
     if (!isReverse && Array.isArray(persistTokens) && persistTokens.length > 0) {
-      const data = store.load(dataDir);
-      for (const t of persistTokens) data.replacements[t] = String(replacements[t]).trim();
-      store.save(dataDir, data);
+      store.persistAdhoc(dataDir, persistTokens, replacements);
     }
 
     if (result.leftovers.length > 0) {

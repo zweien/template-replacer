@@ -123,4 +123,15 @@ function deleteProfile(dataDir, name) {
   return load(dataDir);
 }
 
-module.exports = { load, save, saveActive, switchProfile, addProfile, renameProfile, deleteProfile, DEFAULT_PROFILE };
+// 当场补录落表：把 tokens 的补录值合并进当前激活 profile（生成流程调用）
+function persistAdhoc(dataDir, tokens, valueMap) {
+  const { profiles, active } = load(dataDir);
+  for (const t of tokens) {
+    const v = String(valueMap[t] || '').trim();
+    if (t && v) profiles[active][t] = v;
+  }
+  save(dataDir, { profiles, active });
+  return load(dataDir);
+}
+
+module.exports = { load, save, saveActive, switchProfile, addProfile, renameProfile, deleteProfile, persistAdhoc, DEFAULT_PROFILE };

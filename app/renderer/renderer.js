@@ -215,6 +215,8 @@ function renderTokens() {
         label.className = 'persist-label';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
+        // 默认勾选必须显式落状态：只靠 change 事件会让「默认勾选未点击」的项丢失
+        if (persist[token] === undefined) persist[token] = true;
         cb.checked = persist[token] !== false;
         cb.addEventListener('change', () => { persist[token] = cb.checked; });
         label.append(cb, document.createTextNode('存入替换表'));
