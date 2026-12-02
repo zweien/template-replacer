@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   pickFile: () => ipcRenderer.invoke('dialog:pickFile'),
   scan: (p, m) => ipcRenderer.invoke('scan', p, m),
   importMappings: () => ipcRenderer.invoke('mapping:import'),
+  importPath: (p) => ipcRenderer.invoke('mapping:importPath', p),
   exportMappings: () => ipcRenderer.invoke('mapping:export'),
   generate: (req) => ipcRenderer.invoke('generate', req),
 });

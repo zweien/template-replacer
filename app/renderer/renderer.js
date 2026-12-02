@@ -170,13 +170,23 @@ function addEntry() {
   renderTokens();
 }
 
+function applyImportResult(r) {
+  log(`导入完成：${r.rows} 行有效（新增 ${r.added}，更新 ${r.updated}${r.skipped ? `，跳过 ${r.skipped}` : ''}）→ 替换表「${store.active}」现共 ${r.total} 项`);
+  return reloadStore().then(() => { if (scan) renderTokens(); });
+}
+
 async function importTable() {
   const r = await window.api.importMappings();
   if (!r || r.canceled) return;
   if (r.error) { log(r.error, true); return; }
-  log(`导入完成：${r.rows} 行有效（新增 ${r.added}，更新 ${r.updated}${r.skipped ? `，跳过 ${r.skipped}` : ''}）→ 替换表「${store.active}」现共 ${r.total} 项`);
-  await reloadStore();
-  if (scan) renderTokens();
+  await applyImportResult(r);
+}
+
+async function importFromPath(p) {
+  const r = await window.api.importPath(p);
+  if (!r || r.canceled) return;
+  if (r.error) { log(r.error, true); return; }
+  await applyImportResult(r);
 }
 
 async function exportTable() {
@@ -456,7 +466,48 @@ function setMode(next) {
   else renderTokens();
 }
 
-// 文件拖入：zip / docx / xlsx / 文件夹均可，等价于对应入口按钮
+// 文件拖入：窗口其余区域 = 模板源扫描；替换表卡片上 = 导入替换表（xlsx/csv）
+const TABLE_EXTS = ['.xlsx', '.csv'];
+
+function droppedPaths(e) {
+  return Array.from((e.dataTransfer && e.dataTransfer.files) || [])
+    .map((f) => { try { return window.api.pathForFile(f); } catch { return ''; } })
+    .filter(Boolean);
+}
+
+function setupTableDrop() {
+  const card = $('table-card');
+  let depth = 0;
+  card.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    depth++;
+    card.classList.add('drag-over-table');
+  });
+  card.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  card.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) card.classList.remove('drag-over-table');
+  });
+  card.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    depth = 0;
+    card.classList.remove('drag-over-table');
+    const paths = droppedPaths(e);
+    if (paths.length === 0) return;
+    const table = paths.find((p) => TABLE_EXTS.some((ext) => p.toLowerCase().endsWith(ext)));
+    if (!table) { log('拖入替换表区域的文件需要是 .xlsx / .csv（模板包请拖到窗口其他区域）', true); return; }
+    if (paths.length > 1) log(`一次导入一个替换表，已使用：${table}`);
+    await importFromPath(table);
+  });
+}
+
 function setupDragDrop() {
   let dragDepth = 0;
   window.addEventListener('dragover', (e) => e.preventDefault());
@@ -474,11 +525,7 @@ function setupDragDrop() {
     e.preventDefault();
     dragDepth = 0;
     document.body.classList.remove('drag-over');
-    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
-    if (files.length === 0) return;
-    const paths = files
-      .map((f) => { try { return window.api.pathForFile(f); } catch { return ''; } })
-      .filter(Boolean);
+    const paths = droppedPaths(e);
     if (paths.length === 0) { log('拖入的内容不是本地文件', true); return; }
     if (paths.length > 1) log(`一次处理一个来源，已使用第一个：${paths[0]}`);
     await scanPath(paths[0]);
@@ -516,6 +563,7 @@ function setupEvents() {
     renderStore();
   });
   try { applyTableCollapsed(localStorage.getItem('tableCardCollapsed') === '1'); } catch { /* 忽略 */ }
+  setupTableDrop();
   setupDragDrop();
 }
 

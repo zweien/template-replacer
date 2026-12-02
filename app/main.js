@@ -114,6 +114,7 @@ function createWindow() {
               firstRowText: firstRow ? firstRow.textContent : '',
               restoredRows,
               dragApiReady: typeof window.api.pathForFile === 'function',
+              importPathReady: typeof window.api.importPath === 'function',
               fakeFileSafe: (() => { try { return window.api.pathForFile({}) === ''; } catch { return 'THREW'; } })(),
             };
           })()
@@ -222,15 +223,10 @@ ipcMain.handle('scan', (_e, sourcePath, mode) => {
   }
 });
 
-ipcMain.handle('mapping:import', async () => {
-  const r = await dialog.showOpenDialog(win, {
-    title: '选择替换表文件（xlsx / csv）',
-    filters: [{ name: '替换表', extensions: ['xlsx', 'csv'] }],
-    properties: ['openFile'],
-  });
-  if (r.canceled || r.filePaths.length === 0) return { canceled: true };
+// 从文件导入替换表并合并进当前激活 profile（对话框与拖入共用）
+async function importTableFile(filePath) {
   try {
-    const { mappings, rows, skipped, sheet } = parseMappingFile(r.filePaths[0]);
+    const { mappings, rows, skipped, sheet } = parseMappingFile(filePath);
     if (rows === 0) {
       return { error: `没有从文件中解析到条目（${sheet ? `工作表「${sheet}」` : ''}${skipped ? `，${skipped} 行被跳过` : ''}）。` +
         '请确认格式：第一列=占位符名/简称，第二列=替换值；或首行表头含「简称」「全称」。' };
@@ -243,12 +239,23 @@ ipcMain.handle('mapping:import', async () => {
       } else added++;
       data.replacements[k] = v;
     }
-    store.save(dataDir, data);
+    store.saveActive(dataDir, data.replacements);
     return { ok: true, rows, skipped, added, updated, total: Object.keys(data.replacements).length };
   } catch (err) {
     return { error: '导入失败：' + err.message };
   }
+}
+
+ipcMain.handle('mapping:import', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: '选择替换表文件（xlsx / csv）',
+    filters: [{ name: '替换表', extensions: ['xlsx', 'csv'] }],
+    properties: ['openFile'],
+  });
+  if (r.canceled || r.filePaths.length === 0) return { canceled: true };
+  return importTableFile(r.filePaths[0]);
 });
+ipcMain.handle('mapping:importPath', (_e, p) => importTableFile(p));
 
 ipcMain.handle('mapping:export', async () => {
   const r = await dialog.showSaveDialog(win, {
