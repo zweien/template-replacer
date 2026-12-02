@@ -108,6 +108,13 @@ npm run dist:linux   # 产出 Linux arm64 免安装包（麒麟/飞腾）
 └── 使用说明.md                # 面向使用者的操作手册
 ```
 
+## 🌐 替换表中心（服务端）
+
+内网多人共用同一份替换表？`server/` 提供 Docker 部署的**替换表中心**：浏览器多人维护权威替换表（IDRL 同款界面），桌面版一键拉取/推送同步。完全离线，镜像经 `docker save/load` 离线交付。
+
+- 部署：[server/DEPLOY.md](server/DEPLOY.md)
+- 架构决策：[docs/adr/0003](docs/adr/0003-bs-replacement-table-center.md)（服务端为权威表，文件处理留在本机）
+
 ## ❓ FAQ
 
 **Q: 会不会把我的文档上传到哪里？**

@@ -1,0 +1,99 @@
+/* 替换表中心 — IDRL VI（token 与桌面版同源） */
+@import './brand/tokens-values.css';
+
+@font-face {
+  font-family: Inter;
+  src: url('./brand/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans CJK SC';
+  src: url('./brand/fonts/NotoSansCJKsc-Regular-web.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Noto Sans CJK SC';
+  src: url('./brand/fonts/NotoSansCJKsc-Bold-web.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+header .brand-lockup { height: 26px; display: block; }
+header .brand-divider { width: 1px; height: 20px; background: var(--border); }
+header h1 { font-size: 16px; font-weight: 700; margin: 0; }
+.head-note { color: var(--muted-foreground); font-size: 12px; }
+.head-spacer { flex: 1; }
+#version-badge { margin-left: 0; }
+
+main { padding: 16px 24px 48px; display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 16px; }
+
+input[type="text"], select, button {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--foreground);
+}
+input[type="text"]:focus-visible, select:focus-visible, button:focus-visible, .button-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+
+.profile-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.profile-row select { min-width: 140px; }
+.profile-row input { width: 220px; }
+
+.table-toolbar { margin: 6px 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.table-toolbar input { width: 320px; }
+.toolbar-note { color: var(--muted-foreground); font-size: 12px; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 13px; }
+th { color: var(--muted-foreground); font-weight: 500; }
+td button { padding: 2px 8px; color: var(--destructive-text); border-color: var(--border); }
+td button:hover:not(:disabled) { color: var(--destructive); border-color: var(--destructive); }
+
+.mapping-add { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+.mapping-add input { flex: 1; min-width: 160px; }
+.button-link {
+  display: inline-block;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--primary);
+  text-decoration: none;
+  font-size: 13px;
+}
+.button-link:hover { border-color: var(--primary); background: var(--accent); }
+.import-group { display: inline-flex; }
+
+.mapping-note { margin: 8px 0 0; font-size: 12px; color: var(--muted-foreground); }
+.foot-note { font-size: 12px; color: var(--muted-foreground); }
+
+#table-card.drag-over-table { outline: 3px dashed var(--success); outline-offset: -4px; }
+#table-card.drag-over-table .profile-row label { color: var(--success-text); }

@@ -1,0 +1,15 @@
+{
+  "name": "template-replacer-center",
+  "productName": "替换表中心",
+  "version": "1.0.0",
+  "description": "替换表中心：内网多人共用的权威替换表服务（网页管理 + 桌面版同步 API）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "express": "^4.21.2"
+  }
+}

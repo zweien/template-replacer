@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>替换表中心 · 模板替换工具</title>
+  <link rel="stylesheet" href="brand/tokens-values.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <img class="brand-lockup" src="brand/logo/lockup-zh.svg" alt="智能设计与鲁棒学习 IDRL" />
+    <span class="brand-divider"></span>
+    <h1>替换表中心</h1>
+    <span class="head-note">权威替换表 · 内网共享</span>
+    <span class="head-spacer"></span>
+    <span id="version-badge" class="badge"></span>
+  </header>
+
+  <main>
+    <section class="card" id="table-card">
+      <div class="profile-row">
+        <label>替换表</label>
+        <select id="profile-select"></select>
+        <input id="profile-name" type="text" placeholder="新替换表名称 / 重命名目标" />
+        <button id="profile-add-btn" type="button">新建</button>
+        <button id="profile-rename-btn" type="button">重命名</button>
+        <button id="profile-delete-btn" type="button">删除当前</button>
+      </div>
+      <div class="table-toolbar">
+        <input id="table-search" type="text" placeholder="🔍 搜索占位符名或替换值…" />
+        <span id="profile-count" class="toolbar-note"></span>
+      </div>
+      <table id="table-table">
+        <thead>
+          <tr><th style="width:280px">占位符名</th><th>替换值</th><th></th></tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+      <div class="mapping-add">
+        <input id="add-token" type="text" placeholder="占位符名，如 单位名称、项目A-zsx" />
+        <input id="add-value" type="text" placeholder="替换值" />
+        <button id="add-btn" type="button">添加</button>
+        <span class="import-group">
+          <input id="import-file" type="file" accept=".xlsx,.csv" hidden />
+          <button id="import-btn" type="button">导入替换表…</button>
+        </span>
+        <a id="export-xlsx" class="button-link" href="/api/export.xlsx">导出 xlsx</a>
+        <a id="export-csv" class="button-link" href="/api/export.csv">导出 CSV</a>
+        <a id="backup-link" class="button-link" href="/api/backup">下载备份</a>
+      </div>
+      <p class="mapping-note">可把 .xlsx / .csv 替换表文件直接拖到本卡片导入（覆盖同名键）。生成时先整串精确匹配，占位符名以「键-」开头时退回用该键的值（取最长键）。桌面版通过「推送到服务器 / 从服务器拉取」与本中心的权威表同步。</p>
+    </section>
+    <p class="foot-note">服务端口 8787 · 数据存储于服务端 data/（滚动备份） · 无鉴权内网服务，请勿暴露到外网</p>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

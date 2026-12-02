@@ -305,6 +305,50 @@ console.log('[8] store: persistAdhoc');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// ---------- 8. 中心服务端到端：桌面 sync.js 推/拉 ----------
+console.log('[8] center e2e: spawn 服务 → 推送 → 拉取');
+const os8 = require('os');
+const e2e = (async () => {
+  const { spawn } = require('child_process');
+  const sync = require('../lib/sync');
+  const serverJs = path.join(__dirname, '..', '..', 'server', 'server.js');
+  const dataDir = fs.mkdtempSync(path.join(os8.tmpdir(), 'center-e2e-'));
+  const child = spawn(process.execPath, [serverJs], {
+    env: { ...process.env, DATA_DIR: dataDir, PORT: '8793' },
+    stdio: 'ignore',
+  });
+  try {
+    let ready = false;
+    for (let i = 0; i < 30 && !ready; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      try { await fetch('http://localhost:8793/api/version'); ready = true; } catch { /* 未就绪 */ }
+    }
+    check(ready, '8e-0 中心服务启动');
+
+    const url = 'http://localhost:8793';
+    const v = await sync.testConnection(url);
+    check(!!v.version, '8a 测试连接');
+    const pushed = await sync.push(url, {
+      profiles: { '默认': { '单位名称': '某中心', '项目A-zsx': '全称A' }, '场景二': { '键Y': '值Y' } },
+      active: '默认',
+    });
+    eq(pushed.total, 3, '8b 推送条目数');
+    const pulled = await sync.pull(url);
+    eq(pulled.profiles, { '默认': { '单位名称': '某中心', '项目A-zsx': '全称A' }, '场景二': { '键Y': '值Y' } }, '8c 拉取与推送一致');
+    eq(pulled.active, '默认', '8d 激活 profile 一致');
+  } finally {
+    child.kill();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+})();
+
 // ---------- 汇总 ----------
-console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
-process.exit(failed ? 1 : 0);
+e2e.then(() => {
+  console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
+  process.exit(failed ? 1 : 0);
+}).catch((e) => {
+  failed++;
+  console.log(`  FAIL [8] e2e 异常: ${e.message}`);
+  console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
+  process.exit(1);
+});

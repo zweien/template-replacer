@@ -5,6 +5,7 @@
 const $ = (id) => document.getElementById(id);
 
 let store = { profiles: { '默认': {} }, active: '默认', replacements: {} };
+let settings = { serverUrl: '' };
 let scan = null;            // api.scan 的结果
 let mode = 'forward';       // 'forward' | 'reverse'
 let adhoc = {};             // 正向：未匹配占位符的当场输入 {token: 值}
@@ -543,6 +544,53 @@ function toggleTableCard() {
   applyTableCollapsed(!$('table-card').classList.contains('collapsed'));
 }
 
+// ---------- 替换表中心同步 ----------
+function centerStatus(msg, isErr) {
+  const el = $('center-status');
+  el.textContent = msg;
+  el.className = isErr ? 'bad' : 'ok';
+}
+
+async function centerTest() {
+  const url = $('center-url').value.trim();
+  if (!url) { centerStatus('请先填写服务器地址', true); return; }
+  centerStatus('连接中…');
+  const r = await window.api.centerTest(url);
+  centerStatus(r.message, !r.ok);
+  if (r.ok) {
+    settings.serverUrl = url;
+    window.api.settingsSave(settings);
+  }
+}
+
+async function centerPull() {
+  const url = $('center-url').value.trim();
+  if (!url) { centerStatus('请先填写服务器地址', true); return; }
+  if (!confirm('将用中心权威表覆盖本地全部替换表（含多替换表），确定？')) return;
+  centerStatus('拉取中…');
+  const r = await window.api.centerPull(url);
+  if (r.error) { centerStatus(r.error, true); return; }
+  settings.serverUrl = url;
+  window.api.settingsSave(settings);
+  applyLoaded(r.loaded);
+  centerStatus(`拉取成功：${Object.keys(r.loaded.profiles).length} 张替换表已覆盖本地`);
+  log(`已从替换表中心拉取：${Object.keys(r.loaded.profiles).length} 张表`);
+}
+
+async function centerPush() {
+  const url = $('center-url').value.trim();
+  if (!url) { centerStatus('请先填写服务器地址', true); return; }
+  const total = Object.values(store.profiles).reduce((n, p) => n + Object.keys(p).length, 0);
+  if (!confirm(`将用本地替换表（${Object.keys(store.profiles).length} 张 / ${total} 项）覆盖中心权威表，确定？`)) return;
+  centerStatus('推送中…');
+  const r = await window.api.centerPush(url);
+  if (r.error) { centerStatus(r.error, true); return; }
+  settings.serverUrl = url;
+  window.api.settingsSave(settings);
+  centerStatus(`推送成功：${r.profileCount} 张表 / ${r.total} 项已成为权威表`);
+  log(`已推送到替换表中心：${r.profileCount} 张表 / ${r.total} 项`);
+}
+
 // ---------- 更新日志 ----------
 async function toggleChangelog() {
   const overlay = $('changelog-overlay');
@@ -598,6 +646,13 @@ function setupEvents() {
   $('profile-rename-btn').addEventListener('click', onProfileRename);
   $('profile-delete-btn').addEventListener('click', onProfileDelete);
   $('changelog-btn').addEventListener('click', toggleChangelog);
+  $('center-url').addEventListener('change', () => {
+    settings.serverUrl = $('center-url').value.trim();
+    window.api.settingsSave(settings);
+  });
+  $('center-test-btn').addEventListener('click', centerTest);
+  $('center-pull-btn').addEventListener('click', centerPull);
+  $('center-push-btn').addEventListener('click', centerPush);
   $('changelog-overlay').addEventListener('click', (e) => {
     if (e.target === $('changelog-overlay')) $('changelog-overlay').classList.add('hidden');
   });
@@ -615,6 +670,8 @@ function setupEvents() {
 }
 
 (async function init() {
+  settings = await window.api.settingsLoad();
+  $('center-url').value = settings.serverUrl || '';
   await reloadStore();
   setupEvents();
   setMode('forward');

@@ -2,6 +2,15 @@
   "$schema-note": "应用更新日志。version 与 app/package.json 一致；日期为发布日。",
   "versions": [
     {
+      "version": "1.6.0",
+      "date": "2026-12-02",
+      "items": [
+        "新增「替换表中心」：内网服务器上的多人共享替换表服务（Node + Express，Docker 部署）",
+        "桌面版支持配置中心地址，一键从服务器拉取 / 推送到服务器（整包覆盖，动作前确认）",
+        "中心网页端：表增删改查 / 多 profile / 搜索 / 导入导出 / 备份下载（IDRL VI 风格）"
+      ]
+    },
+    {
       "version": "1.5.0",
       "date": "2026-12-02",
       "items": [

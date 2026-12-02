@@ -1,0 +1,10 @@
+services:
+  template-center:
+    build: .
+    image: template-center:1.0.0
+    container_name: template-center
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/srv/data
+    restart: unless-stopped

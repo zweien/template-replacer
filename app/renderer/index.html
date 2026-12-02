@@ -52,6 +52,21 @@
       </div>
     </section>
 
+    <section class="card" id="center-card">
+      <h2>替换表中心（服务端同步）</h2>
+      <div class="center-row">
+        <label>服务器地址</label>
+        <input id="center-url" type="text" placeholder="http://192.168.x.x:8787" />
+        <button id="center-test-btn" type="button">测试连接</button>
+      </div>
+      <div class="center-row">
+        <button id="center-pull-btn" type="button">从服务器拉取</button>
+        <button id="center-push-btn" type="button">推送到服务器</button>
+        <span id="center-status"></span>
+      </div>
+      <p class="mapping-note">拉取会用中心权威表覆盖本地全部替换表；推送会用本地替换表覆盖中心权威表（最后写入胜）。操作前都会确认。中心服务部署见仓库 server/DEPLOY.md。</p>
+    </section>
+
     <section class="card">
       <h2>生成</h2>
       <div class="mode-row">

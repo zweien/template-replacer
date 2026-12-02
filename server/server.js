@@ -1,0 +1,139 @@
+'use strict';
+// 替换表中心：内网多人共用的权威替换表服务。
+// - 网页端：替换表管理（CRUD / 多 profile / 搜索 / 导入导出 / 备份下载）
+// - API：供桌面版整包拉取/推送（服务端为权威表，LWW）
+// 无鉴权（内网完全信任），无操作记录（ADR-0003）。
+
+const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const AdmZip = require('adm-zip');
+const store = require('../app/lib/store');
+const { parseMappingFile, exportMappingsFile } = require('../app/lib/importer');
+
+const PORT = parseInt(process.env.PORT || '8787', 10);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const BAK_KEEP = 5; // 滚动保留份数
+
+const app = express();
+app.use(express.json({ limit: '20mb' }));
+
+// ---------- 写入前滚动备份：store.json → store.json.bak.N ----------
+function backupBeforeWrite() {
+  const target = path.join(DATA_DIR, 'store.json');
+  if (!fs.existsSync(target)) return;
+  for (let i = BAK_KEEP - 1; i >= 1; i--) {
+    const from = path.join(DATA_DIR, `store.json.bak.${i}`);
+    const to = path.join(DATA_DIR, `store.json.bak.${i + 1}`);
+    if (fs.existsSync(from)) fs.renameSync(from, to);
+  }
+  fs.copyFileSync(target, path.join(DATA_DIR, 'store.json.bak.1'));
+}
+
+function mutate(fn) {
+  backupBeforeWrite();
+  return fn();
+}
+
+// ---------- API ----------
+app.get('/api/version', (_req, res) => res.json({ version: require('./package.json').version }));
+app.get('/api/store', (_req, res) => res.json(store.load(DATA_DIR)));
+
+app.put('/api/replacements', (req, res) => {
+  const r = mutate(() => store.saveActive(DATA_DIR, (req.body && req.body.replacements) || {}));
+  res.json({ ok: true, total: Object.keys(r.replacements).length });
+});
+
+app.post('/api/profiles/switch', (req, res) => {
+  try { res.json(mutate(() => store.switchProfile(DATA_DIR, req.body.name))); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+app.post('/api/profiles/add', (req, res) => {
+  try { res.json(mutate(() => store.addProfile(DATA_DIR, req.body.name))); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+app.post('/api/profiles/rename', (req, res) => {
+  try { res.json(mutate(() => store.renameProfile(DATA_DIR, req.body.oldName, req.body.newName))); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+app.post('/api/profiles/delete', (req, res) => {
+  try { res.json(mutate(() => store.deleteProfile(DATA_DIR, req.body.name))); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+// 桌面版整包同步：GET = 拉取权威表；POST = 推送覆盖（LWW）
+app.get('/api/sync/full', (_req, res) => res.json(store.load(DATA_DIR)));
+app.post('/api/sync/full', (req, res) => {
+  const body = req.body || {};
+  if (!body.profiles || typeof body.profiles !== 'object' || Object.keys(body.profiles).length === 0) {
+    return res.status(400).json({ error: '推送内容缺少 profiles' });
+  }
+  const r = mutate(() => {
+    const profiles = {};
+    for (const [k, v] of Object.entries(body.profiles)) {
+      const name = String(k).trim();
+      if (name) profiles[name] = v && typeof v === 'object' ? v : {};
+    }
+    const active = typeof body.active === 'string' && profiles[body.active] ? body.active : Object.keys(profiles)[0];
+    store.save(DATA_DIR, { profiles, active });
+    return store.load(DATA_DIR);
+  });
+  const total = Object.values(r.profiles).reduce((n, p) => n + Object.keys(p || {}).length, 0);
+  res.json({ ok: true, active: r.active, profiles: Object.keys(r.profiles), total });
+});
+
+// 上传导入替换表（xlsx/csv 原始字节），合并进当前激活 profile
+app.put('/api/import', express.raw({ type: () => true, limit: '20mb' }), (req, res) => {
+  const name = String(req.query.filename || 'upload.xlsx');
+  const tmp = path.join(os.tmpdir(), 'center-import-' + Date.now() + path.extname(name));
+  fs.writeFileSync(tmp, req.body);
+  try {
+    const { mappings, rows, skipped, sheet } = parseMappingFile(tmp);
+    if (rows === 0) {
+      return res.status(400).json({ error: `没有从文件中解析到条目（${sheet ? `工作表「${sheet}」` : ''}）。` +
+        '格式：第一列=占位符名/简称，第二列=替换值；或首行表头含「简称」「全称」。' });
+    }
+    const data = store.load(DATA_DIR);
+    let added = 0, updated = 0;
+    for (const [k, v] of Object.entries(mappings)) {
+      if (Object.prototype.hasOwnProperty.call(data.replacements, k)) {
+        if (data.replacements[k] !== v) updated++;
+      } else added++;
+      data.replacements[k] = v;
+    }
+    mutate(() => store.saveActive(DATA_DIR, data.replacements));
+    const after = store.load(DATA_DIR);
+    res.json({ ok: true, rows, skipped, added, updated, total: Object.keys(after.replacements).length });
+  } catch (err) {
+    res.status(400).json({ error: '导入失败：' + err.message });
+  } finally {
+    fs.unlinkSync(tmp);
+  }
+});
+
+// 导出与备份下载
+app.get('/api/export.xlsx', (_req, res) => {
+  const out = path.join(os.tmpdir(), `center-export-${Date.now()}.xlsx`);
+  const count = exportMappingsFile(out, store.load(DATA_DIR).replacements);
+  res.download(out, `替换表-${count}项.xlsx`, () => fs.unlinkSync(out));
+});
+app.get('/api/export.csv', (_req, res) => {
+  const out = path.join(os.tmpdir(), `center-export-${Date.now()}.csv`);
+  const count = exportMappingsFile(out, store.load(DATA_DIR).replacements);
+  res.download(out, `替换表-${count}项.csv`, () => fs.unlinkSync(out));
+});
+app.get('/api/backup', (_req, res) => {
+  const zip = new AdmZip();
+  for (const f of fs.readdirSync(DATA_DIR)) {
+    if (f.startsWith('store.json')) zip.addLocalFile(path.join(DATA_DIR, f));
+  }
+  res.type('application/zip').attachment('替换表中心-备份.zip').send(zip.toBuffer());
+});
+
+// ---------- 静态网页 ----------
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.listen(PORT, () => {
+  console.log(`替换表中心已启动: http://0.0.0.0:${PORT}  数据目录: ${DATA_DIR}`);
+});

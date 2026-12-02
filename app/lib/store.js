@@ -76,12 +76,12 @@ function save(dataDir, { profiles, active }) {
   fs.renameSync(tmp, target);
 }
 
-// 只更新当前激活 profile 的替换表（界面编辑/导入共用）
+// 只更新当前激活 profile 的替换表（界面编辑/导入共用）。返回 load 后的完整视图。
 function saveActive(dataDir, replacements) {
   const { profiles, active } = load(dataDir);
   profiles[active] = normalizeMap(replacements);
   save(dataDir, { profiles, active });
-  return { profiles, active };
+  return load(dataDir);
 }
 
 function switchProfile(dataDir, name) {

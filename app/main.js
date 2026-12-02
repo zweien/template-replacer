@@ -7,6 +7,8 @@ const url = require('url');
 const os = require('os');
 const fs = require('fs');
 const store = require('./lib/store');
+const settings = require('./lib/settings');
+const sync = require('./lib/sync');
 const { resolveToken } = require('./lib/resolve');
 const { parseMappingFile, exportMappingsFile } = require('./lib/importer');
 const { scanSource, scanReverse, generate, previewSource, isOfficeFile } = require('./lib/ooxml');
@@ -179,6 +181,38 @@ ipcMain.handle('app:changelog', () => {
     return { error: '读取更新日志失败：' + err.message };
   }
 });
+ipcMain.handle('settings:load', () => settings.load(dataDir));
+ipcMain.handle('settings:save', (_e, data) => { settings.save(dataDir, data); return { ok: true }; });
+
+ipcMain.handle('center:test', async (_e, serverUrl) => {
+  try {
+    const r = await sync.testConnection(serverUrl);
+    return { ok: true, message: `连接成功，中心版本 v${r.version}` };
+  } catch (err) {
+    return { ok: false, message: '无法连接：' + (err.name === 'TimeoutError' ? '超时（请检查地址与网络）' : err.message) };
+  }
+});
+
+ipcMain.handle('center:pull', async (_e, serverUrl) => {
+  try {
+    const remote = await sync.pull(serverUrl);
+    return { ok: true, loaded: remote };
+  } catch (err) {
+    return { error: '拉取失败：' + (err.name === 'TimeoutError' ? '超时（请检查地址与网络）' : err.message) };
+  }
+});
+
+ipcMain.handle('center:push', async (_e, serverUrl) => {
+  try {
+    const local = store.load(dataDir);
+    const total = Object.values(local.profiles).reduce((n, p) => n + Object.keys(p).length, 0);
+    const r = await sync.push(serverUrl, { profiles: local.profiles, active: local.active });
+    return { ok: true, total: r.total, profileCount: Object.keys(r.profiles).length };
+  } catch (err) {
+    return { error: '推送失败：' + (err.name === 'TimeoutError' ? '超时（请检查地址与网络）' : err.message) };
+  }
+});
+
 ipcMain.handle('store:load', () => store.load(dataDir));
 ipcMain.handle('store:save', (_e, data) => { store.saveActive(dataDir, data.replacements || {}); return { ok: true }; });
 
