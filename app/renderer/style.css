@@ -65,6 +65,14 @@ td button { padding: 2px 8px; color: var(--bad); border-color: var(--line); }
 
 .status-skip { color: #9ca3af; }
 
+.card-head.collapsible { cursor: pointer; user-select: none; }
+.card-head.collapsible:hover h2 { color: var(--accent); }
+#table-chevron { display: inline-block; width: 1em; }
+#table-card.collapsed #table-card-body { display: none; }
+
+.table-toolbar { margin: 6px 0; }
+.table-toolbar input { width: 320px; }
+
 .card-head { display: flex; align-items: baseline; gap: 12px; }
 .card-head h2 { margin: 0 0 0; }
 #profile-count { color: #6b7280; font-size: 12px; }

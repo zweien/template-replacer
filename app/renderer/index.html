@@ -13,11 +13,12 @@
   </header>
 
   <main>
-    <section class="card">
-      <div class="card-head">
-        <h2>替换表（占位符名 → 替换值）</h2>
+    <section class="card" id="table-card">
+      <div class="card-head collapsible" id="table-card-head" title="点击折叠 / 展开">
+        <h2><span id="table-chevron">▾</span> 替换表（占位符名 → 替换值）</h2>
         <span id="profile-count"></span>
       </div>
+      <div id="table-card-body">
       <div class="profile-row">
         <label>替换表</label>
         <select id="profile-select"></select>
@@ -25,6 +26,9 @@
         <button id="profile-add-btn" type="button">新建</button>
         <button id="profile-rename-btn" type="button">重命名</button>
         <button id="profile-delete-btn" type="button">删除当前</button>
+      </div>
+      <div class="table-toolbar">
+        <input id="table-search" type="text" placeholder="🔍 搜索占位符名或替换值…" />
       </div>
       <table id="table-table">
         <thead>
@@ -40,6 +44,7 @@
         <button id="export-btn" type="button">导出替换表…</button>
       </div>
       <p class="mapping-note">支持 .xlsx / .csv（首列键、次列值，或按表头自动识别；导入覆盖同名键，可导出传递给他人）。生成时先整串精确匹配，占位符名以「键-」开头时退回用该键的值（取最长键），所以只有简称类键的表也能用。</p>
+      </div>
     </section>
 
     <section class="card">

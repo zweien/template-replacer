@@ -11,6 +11,7 @@ let adhoc = {};             // 正向：未匹配占位符的当场输入 {token
 let persist = {};           // 正向：{token: 是否存入替换表}
 let previewData = null;     // api.preview 的结果缓存（按 scan+mode 失效）
 let activePreviewToken = null;
+let tableFilter = '';       // 替换表搜索过滤（小写）
 
 function saveStore() { window.api.saveStore({ replacements: store.replacements }); }
 
@@ -90,12 +91,23 @@ async function onProfileDelete() {
 function renderStore() {
   const tbody = $('table-body');
   tbody.textContent = '';
-  for (const token of Object.keys(store.replacements).sort((a, b) => a.localeCompare(b, 'zh'))) {
+  const allKeys = Object.keys(store.replacements).sort((a, b) => a.localeCompare(b, 'zh'));
+  const keys = tableFilter
+    ? allKeys.filter((k) =>
+        k.toLowerCase().includes(tableFilter) ||
+        String(store.replacements[k]).toLowerCase().includes(tableFilter))
+    : allKeys;
+  for (const token of keys) {
     const tr = document.createElement('tr');
 
     const tdToken = document.createElement('td');
-    tdToken.className = 'name';
-    tdToken.textContent = token;
+    const keyInput = document.createElement('input');
+    keyInput.type = 'text';
+    keyInput.style.width = '100%';
+    keyInput.value = token;
+    keyInput.title = '修改占位符名（改完按回车或移开焦点生效）';
+    keyInput.addEventListener('change', () => renameKey(token, keyInput));
+    tdToken.appendChild(keyInput);
 
     const tdValue = document.createElement('td');
     const input = document.createElement('input');
@@ -124,7 +136,26 @@ function renderStore() {
     tr.append(tdToken, tdValue, tdOp);
     tbody.appendChild(tr);
   }
-  $('profile-count').textContent = `替换表 ${Object.keys(store.replacements).length} 项 · 数据保存在应用旁 data/store.json`;
+  $('profile-count').textContent = tableFilter
+    ? `替换表 ${allKeys.length} 项 · 匹配 ${keys.length} 项`
+    : `替换表 ${allKeys.length} 项 · 数据保存在应用旁 data/store.json`;
+}
+
+// 键改名：change 事件触发（回车/失焦），避免键入中途重建表格
+function renameKey(oldKey, inputEl) {
+  const nk = inputEl.value.trim();
+  if (!nk || nk === oldKey) { inputEl.value = oldKey; return; }
+  if (Object.prototype.hasOwnProperty.call(store.replacements, nk)) {
+    log(`键「${nk}」已存在，未修改`, true);
+    inputEl.value = oldKey;
+    return;
+  }
+  const v = store.replacements[oldKey];
+  delete store.replacements[oldKey];
+  store.replacements[nk] = v;
+  saveStore();
+  renderStore();
+  if (scan) renderTokens();
 }
 
 function addEntry() {
@@ -454,6 +485,17 @@ function setupDragDrop() {
   });
 }
 
+// ---------- 替换表折叠 ----------
+function applyTableCollapsed(collapsed) {
+  $('table-card').classList.toggle('collapsed', collapsed);
+  $('table-chevron').textContent = collapsed ? '▸' : '▾';
+  try { localStorage.setItem('tableCardCollapsed', collapsed ? '1' : '0'); } catch { /* 忽略存储不可用 */ }
+}
+
+function toggleTableCard() {
+  applyTableCollapsed(!$('table-card').classList.contains('collapsed'));
+}
+
 function setupEvents() {
   $('add-btn').addEventListener('click', addEntry);
   $('import-btn').addEventListener('click', importTable);
@@ -468,6 +510,12 @@ function setupEvents() {
   $('profile-add-btn').addEventListener('click', onProfileAdd);
   $('profile-rename-btn').addEventListener('click', onProfileRename);
   $('profile-delete-btn').addEventListener('click', onProfileDelete);
+  $('table-card-head').addEventListener('click', toggleTableCard);
+  $('table-search').addEventListener('input', () => {
+    tableFilter = $('table-search').value.trim().toLowerCase();
+    renderStore();
+  });
+  try { applyTableCollapsed(localStorage.getItem('tableCardCollapsed') === '1'); } catch { /* 忽略 */ }
   setupDragDrop();
 }
 
