@@ -543,6 +543,46 @@ function toggleTableCard() {
   applyTableCollapsed(!$('table-card').classList.contains('collapsed'));
 }
 
+// ---------- 更新日志 ----------
+async function toggleChangelog() {
+  const overlay = $('changelog-overlay');
+  if (!overlay.classList.contains('hidden')) { overlay.classList.add('hidden'); return; }
+  overlay.classList.remove('hidden');
+  const list = $('changelog-list');
+  list.textContent = '';
+  $('changelog-sub').textContent = '读取中…';
+  const [info, r] = [await window.api.appInfo(), await window.api.changelog()];
+  if (r.error) { $('changelog-sub').textContent = r.error; return; }
+  $('changelog-sub').textContent = `当前版本 v${info.version} · 共 ${r.changelog.versions.length} 个版本`;
+  for (const v of r.changelog.versions) {
+    const div = document.createElement('div');
+    div.className = 'cl-version';
+    const head = document.createElement('div');
+    head.className = 'cl-version-head';
+    const strong = document.createElement('strong');
+    strong.textContent = 'v' + v.version;
+    head.appendChild(strong);
+    if (v.version === info.version) {
+      const cur = document.createElement('span');
+      cur.className = 'cl-current';
+      cur.textContent = '当前版本';
+      head.appendChild(cur);
+    }
+    const date = document.createElement('span');
+    date.className = 'cl-date';
+    date.textContent = v.date;
+    head.appendChild(date);
+    const ul = document.createElement('ul');
+    for (const item of v.items) {
+      const li = document.createElement('li');
+      li.textContent = item;
+      ul.appendChild(li);
+    }
+    div.append(head, ul);
+    list.appendChild(div);
+  }
+}
+
 function setupEvents() {
   $('add-btn').addEventListener('click', addEntry);
   $('import-btn').addEventListener('click', importTable);
@@ -557,6 +597,13 @@ function setupEvents() {
   $('profile-add-btn').addEventListener('click', onProfileAdd);
   $('profile-rename-btn').addEventListener('click', onProfileRename);
   $('profile-delete-btn').addEventListener('click', onProfileDelete);
+  $('changelog-btn').addEventListener('click', toggleChangelog);
+  $('changelog-overlay').addEventListener('click', (e) => {
+    if (e.target === $('changelog-overlay')) $('changelog-overlay').classList.add('hidden');
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') $('changelog-overlay').classList.add('hidden');
+  });
   $('table-card-head').addEventListener('click', toggleTableCard);
   $('table-search').addEventListener('input', () => {
     tableFilter = $('table-search').value.trim().toLowerCase();

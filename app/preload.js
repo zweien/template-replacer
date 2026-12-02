@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('api', {
   pathForFile: (file) => {
     try { return webUtils.getPathForFile(file); } catch { return ''; }
   },
+  appInfo: () => ipcRenderer.invoke('app:info'),
+  changelog: () => ipcRenderer.invoke('app:changelog'),
   loadStore: () => ipcRenderer.invoke('store:load'),
   saveStore: (data) => ipcRenderer.invoke('store:save', data),
   profileSwitch: (name) => ipcRenderer.invoke('profile:switch', name),

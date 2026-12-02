@@ -3,6 +3,8 @@
 
 const { app, BrowserWindow, Menu, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
+const url = require('url');
+const os = require('os');
 const fs = require('fs');
 const store = require('./lib/store');
 const { resolveToken } = require('./lib/resolve');
@@ -49,6 +51,35 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  const rasterIdx = process.argv.indexOf('--rasterize-icon');
+  if (rasterIdx !== -1) {
+    // 把 VI 的 SVG 图块光栅化为 PNG（构建期使用）
+    const svgPath = process.argv[rasterIdx + 1];
+    const outPath = process.argv[rasterIdx + 2];
+    const rw = new BrowserWindow({
+      width: 256, height: 256, show: true, frame: false, resizable: false,
+      useContentSize: true, webPreferences: { sandbox: true },
+    });
+    const tmpHtml = path.join(os.tmpdir(), 'icon-raster.html');
+    fs.writeFileSync(tmpHtml, `<!DOCTYPE html><html><body style="margin:0;overflow:hidden"><img src="${url.pathToFileURL(svgPath).href}" style="width:256px;height:256px;display:block"></body></html>`);
+    rw.loadFile(tmpHtml);
+    rw.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        try {
+          rw.show(); rw.focus(); rw.moveTop();
+          await new Promise((r) => setTimeout(r, 500));
+          const image = await rw.webContents.capturePage();
+          fs.mkdirSync(path.dirname(outPath), { recursive: true });
+          fs.writeFileSync(outPath, image.toPNG());
+          console.log('ICON_SAVED ' + outPath);
+        } catch (e) {
+          console.log('ICON_FAIL ' + e.message);
+        }
+        app.quit();
+      }, 300);
+    });
+    return;
+  }
   const shotIdx = process.argv.indexOf('--screenshot');
   if (shotIdx !== -1) {
     const outPath = process.argv[shotIdx + 1];
@@ -56,6 +87,7 @@ function createWindow() {
     const demoDir = demoIdx !== -1 ? process.argv[demoIdx + 1] : null;
     const previewIdx = process.argv.indexOf('--preview-token');
     const previewToken = previewIdx !== -1 ? process.argv[previewIdx + 1] : null;
+    const openChangelog = process.argv.includes('--open-changelog');
     win.webContents.once('did-finish-load', async () => {
       setTimeout(async () => {
         try {
@@ -67,6 +99,10 @@ function createWindow() {
               await new Promise((r) => setTimeout(r, 400));
             })()`;
             await win.webContents.executeJavaScript(script, true);
+          }
+          if (openChangelog) {
+            await win.webContents.executeJavaScript('(async () => { await toggleChangelog(); })()', true);
+            await new Promise((r) => setTimeout(r, 400));
           }
           win.show();
           win.focus();
@@ -135,6 +171,14 @@ function aggregateTokens(templates) {
   return all;
 }
 
+ipcMain.handle('app:info', () => ({ version: app.getVersion(), name: '模板替换工具' }));
+ipcMain.handle('app:changelog', () => {
+  try {
+    return { ok: true, changelog: JSON.parse(fs.readFileSync(path.join(__dirname, 'CHANGELOG.json'), 'utf8')) };
+  } catch (err) {
+    return { error: '读取更新日志失败：' + err.message };
+  }
+});
 ipcMain.handle('store:load', () => store.load(dataDir));
 ipcMain.handle('store:save', (_e, data) => { store.saveActive(dataDir, data.replacements || {}); return { ok: true }; });
 

@@ -135,6 +135,10 @@ Word 可能把 `{{xx}}` 拆到多个文本片段（run），本工具已自动�
 
 Issue 与 PR 均欢迎。提交前请确保 `npm test` 通过；涉及真实模板的回归测试请**不要**把含真实数据的 fixtures、模板、成品提交入库。
 
+## 🎨 视觉识别
+
+界面采用团队 IDRL（智能设计与鲁棒学习）统一视觉识别：品牌色、字体（Inter + Noto Sans CJK SC）、圆角与间距对齐官方 token（v0.2.1），页眉字标与应用图块来自 `assets/brand/logo/`。接入记录（来源 commit、复制范围、本地适配）见 [docs/vi-adoption.md](docs/vi-adoption.md)。
+
 ## 📄 许可
 
 [MIT](LICENSE)

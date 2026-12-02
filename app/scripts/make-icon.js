@@ -132,6 +132,15 @@ function encodeICO(png) {
 }
 
 // ---------- 输出 ----------
+// 包装模式：把现成 PNG 直接包成 ICO（如 VI 图块光栅化产物）
+// 用法：node scripts/make-icon.js --wrap-ico <in.png> <out.ico>
+if (process.argv[2] === '--wrap-ico') {
+  const [inPng, outIco] = process.argv.slice(3);
+  fs.writeFileSync(outIco, encodeICO(fs.readFileSync(inPng)));
+  console.log('ICO 已生成：' + outIco);
+  process.exit(0);
+}
+
 const outDir = path.join(__dirname, '..', 'build');
 fs.mkdirSync(outDir, { recursive: true });
 const png = encodePNG(SIZE, SIZE, img);

@@ -1,15 +1,20 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'" />
   <title>模板替换工具</title>
+  <link rel="stylesheet" href="brand/tokens-values.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header>
+    <img class="brand-lockup" src="brand/logo/lockup-zh.svg" alt="智能设计与鲁棒学习 IDRL" />
+    <span class="brand-divider"></span>
     <h1>模板替换工具</h1>
     <span id="store-hint"></span>
+    <span class="head-spacer"></span>
+    <button id="changelog-btn" type="button">更新日志</button>
   </header>
 
   <main>
@@ -81,6 +86,14 @@
       <pre id="log" class="hidden"></pre>
     </section>
   </main>
+
+  <div id="changelog-overlay" class="hidden">
+    <div id="changelog-panel" role="dialog" aria-label="更新日志">
+      <h2>更新日志</h2>
+      <div class="cl-sub" id="changelog-sub"></div>
+      <div id="changelog-list"></div>
+    </div>
+  </div>
 
   <script src="renderer.js"></script>
 </body>
