@@ -73,6 +73,52 @@
 
 匹配顺序：**整串精确 → 前缀兜底（占位符名以「键-」开头，取最长键）**。
 
+## 🌐 替换表中心（内网多人共享）
+
+内网多人共用同一份替换表？部署**替换表中心**（Web 服务）：所有人在浏览器里维护同一份权威表，桌面版一键拉取/推送同步。完全离线运行，镜像经 `docker save/load` 离线交付。
+
+| 组件 | 位置 | 用途 |
+|---|---|---|
+| 桌面版 `app/` | 各人本机（Win x64 / 麒麟 ARM64） | 模板占位符替换（正反向），文件不上服务器 |
+| 替换表中心 `server/` | 内网 Linux x86 服务器（Docker） | 权威替换表的多人维护 + 同步 API |
+
+### 三步部署（离线内网）
+
+**第 1 步 · 外网构建机上打镜像**（需要联网拉基础镜像与依赖）：
+
+```bash
+cd server
+docker build -t template-center:1.1.0 .
+docker save -o template-center-1.1.0.tar template-center:1.1.0
+```
+
+**第 2 步 · 拷入内网服务器并启动**（把 tar 与 `docker-compose.yml` 拷到同一目录）：
+
+```bash
+docker load -i template-center-1.1.0.tar
+mkdir -p data
+docker compose up -d          # 数据持久化在 ./data，端口 8787
+```
+
+**第 3 步 · 启用管理口令（推荐）**：编辑 `docker-compose.yml` 加两行，防止他人误改：
+
+```yaml
+    environment:
+      - ADMIN_PASS=你的管理口令
+```
+
+改完 `docker compose up -d` 生效：查看/搜索/导出任何人可用；**修改替换表需输入口令**（网页输一次记住；桌面版填在「管理口令」框）。
+
+> 详细说明（数据备份/恢复、版本升级、常见问题）：[server/DEPLOY.md](server/DEPLOY.md)
+
+### 桌面版接入中心
+
+桌面版「替换表中心」卡片填入 `http://<服务器IP>:8787` → 测试连接 → **从服务器拉取**（拿权威表去生成文件）/ **推送到服务器**（把本地表分享给全团队），操作前均有确认，最后写入胜。
+
+## 📋 更新日志
+
+见 [CHANGELOG.md](CHANGELOG.md)；桌面版应用内「更新日志」面板同步展示。
+
 ## 🛠 从源码构建
 
 ```bash
@@ -90,7 +136,7 @@ npm run dist:linux   # 产出 Linux arm64 免安装包（麒麟/飞腾）
 ## 📁 项目结构
 
 ```
-├── app/
+├── app/                      # 桌面版（Electron）
 │   ├── main.js               # Electron 主进程：窗口、IPC、数据目录
 │   ├── preload.js            # contextBridge API（含 webUtils 拖入路径）
 │   ├── renderer/             # 单窗口 UI（原生 HTML/CSS/JS，无框架）
@@ -99,21 +145,25 @@ npm run dist:linux   # 产出 Linux arm64 免安装包（麒麟/飞腾）
 │   │   ├── ooxml.js          # docx/xlsx 包处理、zip/文件夹/单文件输入
 │   │   ├── importer.js       # 替换表 xlsx/CSV 导入导出（多 sheet、表头识别）
 │   │   ├── resolve.js        # 键解析规则（精确→前缀兜底）
-│   │   └── store.js          # 持久化（原子写、旧格式迁移）
-│   └── test/                 # 零依赖测试（node test/run-tests.js 即可跑）
+│   │   ├── sync.js           # 与替换表中心的拉取/推送
+│   │   ├── settings.js       # 中心地址与管理口令持久化
+│   │   └── store.js          # 持久化（原子写、旧格式迁移、多 profile）
+│   ├── scripts/              # 图标与演示模板生成器
+│   ├── linux/                # Linux 桌面项安装脚本
+│   └── test/                 # 零依赖测试（npm test 即可跑）
+├── server/                   # 替换表中心（内网 Docker 服务，见上方部署章节）
+│   ├── server.js             # Express：网页静态托管 + REST API
+│   ├── public/               # 网页端（IDRL VI，与桌面版交互一致）
+│   ├── Dockerfile / docker-compose.yml
+│   └── DEPLOY.md             # 完整部署文档
 ├── docs/
 │   ├── adr/                  # 架构决策记录
+│   ├── vi-adoption.md        # IDRL VI 接入记录
 │   └── spec.md               # 需求规格
+├── CHANGELOG.md              # 更新日志
 ├── CONTEXT.md                # 领域术语表
 └── 使用说明.md                # 面向使用者的操作手册
 ```
-
-## 🌐 替换表中心（服务端）
-
-内网多人共用同一份替换表？`server/` 提供 Docker 部署的**替换表中心**：浏览器多人维护权威替换表（IDRL 同款界面），桌面版一键拉取/推送同步。完全离线，镜像经 `docker save/load` 离线交付。
-
-- 部署：[server/DEPLOY.md](server/DEPLOY.md)
-- 架构决策：[docs/adr/0003](docs/adr/0003-bs-replacement-table-center.md)（服务端为权威表，文件处理留在本机）
 
 ## ❓ FAQ
 
@@ -128,6 +178,9 @@ Word 可能把 `{{xx}}` 拆到多个文本片段（run），本工具已自动�
 
 **Q: 拖入/导入了没有反应？**
 查看日志区错误提示。ZIP 内文件名乱码（GBK 编码）时请解压后改用「选择文件夹」；替换表导入 0 行时会明确提示格式要求。
+
+**Q: 替换表中心部署后，同事怎么访问？**
+同一内网浏览器访问 `http://<服务器IP>:8787`；桌面版在「替换表中心」卡片填同一地址。访问不通时优先检查服务器防火墙是否放行 8787 端口。
 
 ## 🗺 Roadmap
 

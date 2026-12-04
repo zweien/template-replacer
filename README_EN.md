@@ -68,6 +68,26 @@ npm run dist:linux   # Linux arm64 portable zip (Kylin/Phytium)
 
 > Zero native modules (only pure-JS `adm-zip`), so both platform packages can be cross-produced from a Windows dev machine.
 
+## 🌐 Replacement Table Center (intranet server)
+
+Need multiple people sharing one replacement table? `server/` ships a **Dockerized replacement-table center**: everyone maintains the authoritative table in the browser (same IDRL look), while the desktop apps sync via one-click pull/push. Fully offline — the image is delivered with `docker save/load`.
+
+Quick start (offline intranet):
+
+```bash
+# 1. on an internet-connected build machine
+cd server
+docker build -t template-center:1.1.0 .
+docker save -o template-center-1.1.0.tar template-center:1.1.0
+# 2. copy the tar + docker-compose.yml into the intranet server
+docker load -i template-center-1.1.0.tar
+mkdir -p data && docker compose up -d      # data persisted in ./data, port 8787
+```
+
+Recommended: set the `ADMIN_PASS` environment variable in `docker-compose.yml` — reads stay open, **all writes require the admin password** (web editing, import, profile management, and desktop push). Desktop apps connect in the "替换表中心" card with `http://<server-ip>:8787`.
+
+Full guide: [server/DEPLOY.md](server/DEPLOY.md) · Architecture: [docs/adr/0003](docs/adr/0003-bs-replacement-table-center.md) (server holds the authoritative table; documents stay on workstations)
+
 ## 📁 Project structure
 
 ```
