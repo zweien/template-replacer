@@ -97,3 +97,32 @@ td button:hover:not(:disabled) { color: var(--destructive); border-color: var(--
 
 #table-card.drag-over-table { outline: 3px dashed var(--success); outline-offset: -4px; }
 #table-card.drag-over-table .profile-row label { color: var(--success-text); }
+
+/* 管理员验证对话框 */
+#admin-dialog {
+  position: fixed;
+  inset: 0;
+  background: rgba(14, 23, 38, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+#admin-dialog.hidden { display: none; }
+.admin-panel {
+  width: min(420px, calc(100vw - 48px));
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-dialog);
+  padding: 24px;
+  box-shadow: 0 12px 40px rgba(14, 23, 38, 0.25);
+}
+.admin-panel h2 { margin: 0 0 4px; font-size: 20px; }
+.admin-sub { color: var(--muted-foreground); font-size: 12px; margin: 0 0 14px; }
+.admin-panel input { width: 100%; margin-bottom: 8px; }
+.admin-error { color: var(--destructive-text); font-size: 12px; min-height: 16px; margin-bottom: 6px; }
+.admin-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#admin-ok { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+#admin-ok:hover:not(:disabled) { background: var(--primary-hover); color: var(--primary-foreground); }
+#admin-state.unlocked { background: color-mix(in srgb, var(--success) 15%, var(--surface)); color: var(--success-text); }

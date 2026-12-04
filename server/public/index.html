@@ -14,6 +14,8 @@
     <h1>替换表中心</h1>
     <span class="head-note">权威替换表 · 内网共享</span>
     <span class="head-spacer"></span>
+    <span id="admin-state" class="badge"></span>
+    <button id="admin-btn" type="button">管理员</button>
     <span id="version-badge" class="badge"></span>
   </header>
 
@@ -53,6 +55,19 @@
     </section>
     <p class="foot-note">服务端口 8787 · 数据存储于服务端 data/（滚动备份） · 无鉴权内网服务，请勿暴露到外网</p>
   </main>
+
+  <div id="admin-dialog" class="hidden">
+    <div class="admin-panel">
+      <h2>管理员验证</h2>
+      <p class="admin-sub">修改替换表需要管理员口令（部署时由 ADMIN_PASS 环境变量设置）</p>
+      <input id="admin-pass-input" type="password" placeholder="管理员口令" autocomplete="current-password" />
+      <div class="admin-error" id="admin-error"></div>
+      <div class="admin-actions">
+        <button id="admin-cancel" type="button">取消</button>
+        <button id="admin-ok" type="button">验证</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

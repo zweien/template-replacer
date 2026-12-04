@@ -342,13 +342,53 @@ const e2e = (async () => {
   }
 })();
 
+// ---------- 9. 管理员口令鉴权 ----------
+console.log('[9] center auth: ADMIN_PASS');
+const e2eAuth = (async () => {
+  const { spawn } = require('child_process');
+  const sync = require('../lib/sync');
+  const serverJs = path.join(__dirname, '..', '..', 'server', 'server.js');
+  const dataDir = fs.mkdtempSync(path.join(os8.tmpdir(), 'center-auth-'));
+  const child = spawn(process.execPath, [serverJs], {
+    env: { ...process.env, DATA_DIR: dataDir, PORT: '8794', ADMIN_PASS: 'secret123' },
+    stdio: 'ignore',
+  });
+  try {
+    let ready = false;
+    for (let i = 0; i < 30 && !ready; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      try { await fetch('http://localhost:8794/api/version'); ready = true; } catch { /* 未就绪 */ }
+    }
+    const url = 'http://localhost:8794';
+    const storeRes = await fetch(url + '/api/store');
+    check(storeRes.ok, '9a 读操作无口令开放');
+    const w = await fetch(url + '/api/replacements', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"replacements":{}}',
+    });
+    eq(w.status, 401, '9b 无口令写被拒 401');
+    let msg = '';
+    try { await sync.push(url, { profiles: { A: {} }, active: 'A' }); }
+    catch (e) { msg = e.message; }
+    check(msg.includes('管理员口令'), '9c 推送无口令提示需要口令');
+    const r = await sync.push(url, { profiles: { A: { '键': '值' } }, active: 'A' }, 'secret123');
+    eq(r.total, 1, '9d 带口令推送成功');
+    const chk = await fetch(url + '/api/admin/check', { headers: { 'x-admin-pass': 'wrong' } });
+    eq(chk.status, 401, '9e 错误口令被拒');
+  } finally {
+    child.kill();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+})();
+
 // ---------- 汇总 ----------
-e2e.then(() => {
+Promise.all([e2e, e2eAuth]).then(() => {
   console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
   process.exit(failed ? 1 : 0);
 }).catch((e) => {
   failed++;
-  console.log(`  FAIL [8] e2e 异常: ${e.message}`);
+  console.log(`  FAIL e2e 异常: ${e.message}`);
   console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
   process.exit(1);
 });

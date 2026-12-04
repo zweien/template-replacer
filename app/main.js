@@ -202,11 +202,12 @@ ipcMain.handle('center:pull', async (_e, serverUrl) => {
   }
 });
 
-ipcMain.handle('center:push', async (_e, serverUrl) => {
+ipcMain.handle('center:push', async (_e, serverUrl, adminPass) => {
   try {
+    const pass = String(adminPass !== undefined ? adminPass : settings.load(dataDir).adminPass);
     const local = store.load(dataDir);
     const total = Object.values(local.profiles).reduce((n, p) => n + Object.keys(p).length, 0);
-    const r = await sync.push(serverUrl, { profiles: local.profiles, active: local.active });
+    const r = await sync.push(serverUrl, { profiles: local.profiles, active: local.active }, pass);
     return { ok: true, total: r.total, profileCount: Object.keys(r.profiles).length };
   } catch (err) {
     return { error: '推送失败：' + (err.name === 'TimeoutError' ? '超时（请检查地址与网络）' : err.message) };

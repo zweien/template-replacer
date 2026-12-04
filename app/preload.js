@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   settingsSave: (data) => ipcRenderer.invoke('settings:save', data),
   centerTest: (url) => ipcRenderer.invoke('center:test', url),
   centerPull: (url) => ipcRenderer.invoke('center:pull', url),
-  centerPush: (url) => ipcRenderer.invoke('center:push', url),
+  centerPush: (url, adminPass) => ipcRenderer.invoke('center:push', url, adminPass),
   loadStore: () => ipcRenderer.invoke('store:load'),
   saveStore: (data) => ipcRenderer.invoke('store:save', data),
   profileSwitch: (name) => ipcRenderer.invoke('profile:switch', name),

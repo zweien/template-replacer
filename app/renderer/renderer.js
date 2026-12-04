@@ -5,7 +5,7 @@
 const $ = (id) => document.getElementById(id);
 
 let store = { profiles: { '默认': {} }, active: '默认', replacements: {} };
-let settings = { serverUrl: '' };
+let settings = { serverUrl: '', adminPass: '' };
 let scan = null;            // api.scan 的结果
 let mode = 'forward';       // 'forward' | 'reverse'
 let adhoc = {};             // 正向：未匹配占位符的当场输入 {token: 值}
@@ -580,12 +580,12 @@ async function centerPull() {
 async function centerPush() {
   const url = $('center-url').value.trim();
   if (!url) { centerStatus('请先填写服务器地址', true); return; }
+  settings.adminPass = $('center-admin-pass').value;
   const total = Object.values(store.profiles).reduce((n, p) => n + Object.keys(p).length, 0);
   if (!confirm(`将用本地替换表（${Object.keys(store.profiles).length} 张 / ${total} 项）覆盖中心权威表，确定？`)) return;
   centerStatus('推送中…');
-  const r = await window.api.centerPush(url);
+  const r = await window.api.centerPush(url, settings.adminPass);
   if (r.error) { centerStatus(r.error, true); return; }
-  settings.serverUrl = url;
   window.api.settingsSave(settings);
   centerStatus(`推送成功：${r.profileCount} 张表 / ${r.total} 项已成为权威表`);
   log(`已推送到替换表中心：${r.profileCount} 张表 / ${r.total} 项`);
@@ -672,6 +672,7 @@ function setupEvents() {
 (async function init() {
   settings = await window.api.settingsLoad();
   $('center-url').value = settings.serverUrl || '';
+  $('center-admin-pass').value = settings.adminPass || '';
   await reloadStore();
   setupEvents();
   setMode('forward');

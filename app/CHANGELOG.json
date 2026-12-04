@@ -2,6 +2,14 @@
   "$schema-note": "应用更新日志。version 与 app/package.json 一致；日期为发布日。",
   "versions": [
     {
+      "version": "1.7.0",
+      "date": "2026-12-04",
+      "items": [
+        "接入替换表中心的管理机制：推送需填写「管理口令」（与中心 ADMIN_PASS 一致）",
+        "拉取保持开放；口令保存在本机设置中，一次填写长期使用"
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-02",
       "items": [
