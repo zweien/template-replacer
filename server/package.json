@@ -1,7 +1,7 @@
 {
   "name": "template-replacer-center",
   "productName": "替换表中心",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "替换表中心：内网多人共用的权威替换表服务（网页管理 + 桌面版同步 API）",
   "main": "server.js",
   "scripts": {
