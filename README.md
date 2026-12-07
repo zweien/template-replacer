@@ -115,6 +115,18 @@ docker compose up -d          # 数据持久化在 ./data，端口 8787
 
 桌面版「替换表中心」卡片填入 `http://<服务器IP>:8787` → 测试连接 → **从服务器拉取**（拿权威表去生成文件）/ **推送到服务器**（把本地表分享给全团队），操作前均有确认，最后写入胜。
 
+### 其他应用获取替换信息（对外 API）
+
+其他应用/脚本可直接读取替换信息（读开放，已启用 CORS）：
+
+```bash
+curl http://<服务器IP>:8787/api/table          # {"占位符名":"替换值",...}
+curl "http://<服务器IP>:8787/api/table?profile=其他场景"
+curl http://<服务器IP>:8787/api/profiles        # {"profiles":[...],"active":"默认"}
+```
+
+完整接口参考（含 JavaScript / Python 示例与管理接口）：[server/API.md](server/API.md)
+
 ## 📋 更新日志
 
 见 [CHANGELOG.md](CHANGELOG.md)；桌面版应用内「更新日志」面板同步展示。

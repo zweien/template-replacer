@@ -336,6 +336,19 @@ const e2e = (async () => {
     const pulled = await sync.pull(url);
     eq(pulled.profiles, { '默认': { '单位名称': '某中心', '项目A-zsx': '全称A' }, '场景二': { '键Y': '值Y' } }, '8c 拉取与推送一致');
     eq(pulled.active, '默认', '8d 激活 profile 一致');
+
+    // 对外集成端点
+    const table = await fetch(url + '/api/table').then((r) => r.json());
+    eq(table, { '单位名称': '某中心', '项目A-zsx': '全称A' }, '8e /api/table 扁平键值表');
+    const tableB = await fetch(url + '/api/table?profile=' + encodeURIComponent('场景二')).then((r) => r.json());
+    eq(tableB, { '键Y': '值Y' }, '8f /api/table?profile 指定 profile');
+    const prof = await fetch(url + '/api/profiles').then((r) => r.json());
+    eq(prof, { profiles: ['默认', '场景二'], active: '默认' }, '8g /api/profiles 清单');
+    const pre = await fetch(url + '/api/table', { method: 'OPTIONS' });
+    eq(pre.status, 204, '8h OPTIONS 预检放行');
+    check(!!pre.headers.get('access-control-allow-origin'), '8i CORS 头存在');
+    const missing = await fetch(url + '/api/table?profile=不存在');
+    eq(missing.status, 404, '8j 未知 profile 返回 404');
   } finally {
     child.kill();
     fs.rmSync(dataDir, { recursive: true, force: true });

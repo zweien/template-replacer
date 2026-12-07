@@ -32,6 +32,8 @@ curl http://localhost:8787/api/store     # 权威表 JSON
 
 局域网内任意浏览器访问 `http://<服务器IP>:8787`。
 
+其他应用获取替换信息（对外集成 API，如 `GET /api/table` 返回扁平键值表）：见 [API.md](API.md)。
+
 ## 三、数据与备份
 
 - 权威表持久化在宿主机 `./data/store.json`（compose 已挂载 volume），**容器删除/升级不丢数据**

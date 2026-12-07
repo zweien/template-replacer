@@ -20,6 +20,16 @@ const BAK_KEEP = 5; // 滚动保留份数
 const app = express();
 app.use(express.json({ limit: '20mb' }));
 
+// 对外集成：/api 开放跨源（读开放、写需管理口令），便于其他应用/网页直接调用
+app.use('/api', (req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, x-admin-pass');
+  res.set('Access-Control-Max-Age', '86400');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 // 管理员鉴权：写操作需请求头 x-admin-pass 匹配 ADMIN_PASS（读操作始终开放）。
 // ADMIN_PASS 未设置时跳过校验（内网信任模式，兼容现有部署）。
 function requireAdmin(req, res, next) {
@@ -49,6 +59,22 @@ function mutate(fn) {
 app.get('/api/version', (_req, res) => res.json({ version: require('./package.json').version, adminRequired: !!ADMIN_PASS }));
 app.get('/api/admin/check', requireAdmin, (_req, res) => res.json({ ok: true }));
 app.get('/api/store', (_req, res) => res.json(store.load(DATA_DIR)));
+
+// 对外集成端点：其他应用获取替换信息（读开放）
+// GET /api/profiles → { profiles: [名称...], active }
+app.get('/api/profiles', (_req, res) => {
+  const s = store.load(DATA_DIR);
+  res.json({ profiles: Object.keys(s.profiles), active: s.active });
+});
+// GET /api/table        → 激活 profile 的扁平键值表 {"占位符名":"替换值",...}
+// GET /api/table?profile=X → 指定 profile
+app.get('/api/table', (req, res) => {
+  const s = store.load(DATA_DIR);
+  const name = req.query.profile ? String(req.query.profile) : s.active;
+  if (!s.profiles[name]) return res.status(404).json({ error: `替换表「${name}」不存在` });
+  res.set('Cache-Control', 'no-cache');
+  res.type('application/json; charset=utf-8').json(s.profiles[name]);
+});
 
 app.put('/api/replacements', requireAdmin, (req, res) => {
   const r = mutate(() => store.saveActive(DATA_DIR, (req.body && req.body.replacements) || {}));

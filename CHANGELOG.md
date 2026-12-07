@@ -2,6 +2,12 @@
 
 本文件与 `app/CHANGELOG.json` 内容保持一致（后者驱动应用内「更新日志」面板）。
 
+## 替换表中心 v1.2.0（服务端组件，2026-12-07）
+
+- 新增对外集成 API：`GET /api/table`（扁平键值表，`?profile=` 可指定）、`GET /api/profiles`（表清单）
+- `/api/*` 开放 CORS 与 OPTIONS 预检——其他内网应用/网页可直接获取替换信息
+- 新增接口文档 `server/API.md`（含 curl / JavaScript / Python 示例）
+
 ## v1.7.1 / 中心 v1.1.1 (2026-12-04)
 
 - 维护版本：docker-compose 镜像标签对齐中心当前版本（1.0.0 → 1.1.0）
