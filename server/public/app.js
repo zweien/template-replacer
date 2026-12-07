@@ -261,6 +261,17 @@ function setupEvents() {
     $('import-file').value = '';
   });
   setupTableDrop();
+  $('api-card-head').addEventListener('click', () => {
+    const collapsed = $('api-card').classList.toggle('collapsed');
+    $('api-chevron').textContent = collapsed ? '▸' : '▾';
+    try { localStorage.setItem('apiCardCollapsed', collapsed ? '1' : '0'); } catch { /* 忽略 */ }
+  });
+  try {
+    if (localStorage.getItem('apiCardCollapsed') === '1') {
+      $('api-card').classList.add('collapsed');
+      $('api-chevron').textContent = '▸';
+    }
+  } catch { /* 忽略 */ }
 }
 
 // 替换表卡片拖入 = 导入替换表

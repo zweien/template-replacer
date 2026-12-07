@@ -53,6 +53,29 @@
       </div>
       <p class="mapping-note">可把 .xlsx / .csv 替换表文件直接拖到本卡片导入（覆盖同名键）。生成时先整串精确匹配，占位符名以「键-」开头时退回用该键的值（取最长键）。桌面版通过「推送到服务器 / 从服务器拉取」与本中心的权威表同步。</p>
     </section>
+
+    <section class="card" id="api-card">
+      <div class="card-head collapsible" id="api-card-head" title="点击折叠 / 展开">
+        <h2><span id="api-chevron">▸</span> 对外 API（其他应用获取替换信息）</h2>
+      </div>
+      <div id="api-card-body" class="hidden">
+        <p class="mapping-note">读操作开放且已启用 CORS——内网其他应用、脚本、网页可直接获取替换信息。写操作（增删改/导入）需管理员口令（部署设置了 <code>ADMIN_PASS</code> 时）。完整文档见仓库 <code>server/API.md</code>。</p>
+        <table class="api-table">
+          <thead><tr><th style="width:90px">方法</th><th>路径</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td class="name">/api/table</td><td>激活表的扁平键值表；<code>?profile=名称</code> 指定其他表</td></tr>
+            <tr><td>GET</td><td class="name">/api/profiles</td><td>替换表清单与当前激活表名</td></tr>
+            <tr><td>GET</td><td class="name">/api/store</td><td>完整内部结构（全部 profile）</td></tr>
+            <tr><td>GET</td><td class="name">/api/export.xlsx ｜ /api/export.csv</td><td>激活表文件下载</td></tr>
+            <tr><td>GET</td><td class="name">/api/backup</td><td>全量数据备份 zip</td></tr>
+          </tbody>
+        </table>
+        <pre class="api-example">curl http://&lt;本服务地址&gt;/api/table
+# {"单位名称":"某某研究中心","项目A-zsx":"某某项目A技术研究课题",...}
+
+fetch('http://&lt;本服务地址&gt;/api/table').then(r =&gt; r.json())</pre>
+      </div>
+    </section>
     <p class="foot-note">服务端口 8787 · 数据存储于服务端 data/（滚动备份） · 无鉴权内网服务，请勿暴露到外网</p>
   </main>
 

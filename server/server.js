@@ -56,7 +56,14 @@ function mutate(fn) {
 }
 
 // ---------- API ----------
-app.get('/api/version', (_req, res) => res.json({ version: require('./package.json').version, adminRequired: !!ADMIN_PASS }));
+function currentVersion() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
+  } catch {
+    return require('./package.json').version;
+  }
+}
+app.get('/api/version', (_req, res) => res.json({ version: currentVersion(), adminRequired: !!ADMIN_PASS }));
 app.get('/api/admin/check', requireAdmin, (_req, res) => res.json({ ok: true }));
 app.get('/api/store', (_req, res) => res.json(store.load(DATA_DIR)));
 
