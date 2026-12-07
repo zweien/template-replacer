@@ -1,0 +1,35 @@
+# 构建上下文白名单式裁剪：仅保留 Dockerfile COPY 所需
+# （app/package*.json、app/lib、server/package*.json、server/server.js、server/public）
+.git
+.scratch
+.inspect
+docs
+data
+dist
+app/node_modules
+app/dist
+app/data
+app/build
+app/linux
+app/renderer
+app/scripts
+app/test
+app/main.js
+app/preload.js
+server/node_modules
+server/data
+server/Dockerfile
+server/docker-compose.yml
+server/DEPLOY.md
+server/API.md
+*.zip
+*.tar
+替换表*.xlsx
+成品-*
+反向-*
+README.md
+README_EN.md
+CHANGELOG.md
+AGENTS.md
+CONTEXT.md
+使用说明.md

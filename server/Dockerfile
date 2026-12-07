@@ -4,7 +4,7 @@ WORKDIR /srv
 
 # 依赖（构建机需可联网；离线交付见 DEPLOY.md 的镜像导入流程）
 COPY app/package.json app/package-lock.json ./app/
-COPY server/package.json ./server/
+COPY server/package.json server/package-lock.json ./server/
 RUN cd app && npm ci --omit=dev && cd ../server && npm ci --omit=dev
 
 # 代码与静态资源

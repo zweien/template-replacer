@@ -1,6 +1,7 @@
 # 依赖与构建产物
 node_modules/
 app/dist/
+server/dist/
 
 # 运行数据（含用户的单位名称与替换表，勿入库）
 data/
