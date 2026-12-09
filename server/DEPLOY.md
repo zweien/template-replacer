@@ -6,8 +6,8 @@
 
 ```bash
 cd template-replacer        # 仓库根目录（构建上下文必须包含 app/ 与 server/）
-docker build -f server/Dockerfile -t template-center:1.2.1 .
-docker save -o template-center-1.2.1.tar template-center:1.2.1
+docker build -f server/Dockerfile -t template-center:1.3.0 .
+docker save -o template-center-1.3.0.tar template-center:1.3.0
 ```
 
 `docker build` 需要联网拉取 `node:22-alpine` 基础镜像与 npm 依赖；产物 tar 已包含全部内容，内网不再需要外网。仓库根的 `.dockerignore` 已裁剪上下文，真实业务文件（模板/成品/替换表数据）不会进入镜像。
