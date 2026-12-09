@@ -91,16 +91,22 @@ function parseMonth(relFiles) {
   return null;
 }
 
-// 扫描模板包（正向，收集占位符）：返回 { templates, month }
+// 扫描模板包（正向，收集占位符）：返回 { templates, month, badFiles }
+// 损坏/无法识别的 office 文件计入 badFiles 并跳过，不中断扫描。
 function scanSource(sourcePath, kind) {
   const files = listFiles(sourcePath, kind);
   const templates = [];
+  const badFiles = [];
   for (const f of files) {
     if (!isOfficeFile(f.rel)) continue;
-    const { tokens } = processOfficeBuffer(f.data, null);
-    templates.push({ rel: f.rel, tokens: Object.fromEntries(tokens) });
+    try {
+      const { tokens } = processOfficeBuffer(f.data, null);
+      templates.push({ rel: f.rel, tokens: Object.fromEntries(tokens) });
+    } catch {
+      badFiles.push(f.rel);
+    }
   }
-  return { templates, month: parseMonth(files.map((f) => f.rel)) };
+  return { templates, month: parseMonth(files.map((f) => f.rel)), badFiles };
 }
 
 // 反向扫描：统计每个替换表的「值」在各文件中的出现次数（含 0）。
@@ -123,21 +129,27 @@ function scanReverse(sourcePath, kind, pairs) {
 // 正向安全网：复扫成品，不允许残留 {{；反向：附 remaining 报告（不阻断）。
 function generate(sourcePath, kind, outDir, op) {
   const files = listFiles(sourcePath, kind);
-  const result = { files: [], leftovers: [], remaining: [] };
+  const result = { files: [], leftovers: [], remaining: [], badFiles: [] };
   for (const f of files) {
     const target = path.join(outDir, f.rel);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     if (isOfficeFile(f.rel)) {
-      const { buf, replaced } = processOfficeBuffer(f.data, op);
-      fs.writeFileSync(target, buf);
-      result.files.push({ rel: f.rel, replaced: Object.fromEntries(replaced) });
-      if (op.forward) {
-        // 安全网：复扫成品，不允许残留 {{
-        const { tokens } = processOfficeBuffer(fs.readFileSync(target), null);
-        if (tokens.size > 0) result.leftovers.push({ rel: f.rel, tokens: Object.fromEntries(tokens) });
-      } else if (op.reverse) {
-        const { tokens } = processOfficeBuffer(fs.readFileSync(target), { reverseScan: op.reverse });
-        if (tokens.size > 0) result.remaining.push({ rel: f.rel, tokens: Object.fromEntries(tokens) });
+      try {
+        const { buf, replaced } = processOfficeBuffer(f.data, op);
+        fs.writeFileSync(target, buf);
+        result.files.push({ rel: f.rel, replaced: Object.fromEntries(replaced) });
+        if (op.forward) {
+          // 安全网：复扫成品，不允许残留 {{
+          const { tokens } = processOfficeBuffer(fs.readFileSync(target), null);
+          if (tokens.size > 0) result.leftovers.push({ rel: f.rel, tokens: Object.fromEntries(tokens) });
+        } else if (op.reverse) {
+          const { tokens } = processOfficeBuffer(fs.readFileSync(target), { reverseScan: op.reverse });
+          if (tokens.size > 0) result.remaining.push({ rel: f.rel, tokens: Object.fromEntries(tokens) });
+        }
+      } catch {
+        // 损坏文件：原样带入成品并记录，不中断整体生成
+        fs.writeFileSync(target, f.data);
+        result.badFiles.push(f.rel);
       }
     } else {
       fs.writeFileSync(target, f.data);

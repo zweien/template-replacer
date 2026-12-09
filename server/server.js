@@ -209,11 +209,13 @@ app.post('/api/jobs', upload.array('files', 50), (req, res) => {
   const scan = scanSource(filesDir, 'folder');
   if (scan.templates.length === 0) {
     fs.rmSync(dir, { recursive: true, force: true });
-    return res.status(400).json({ error: '上传内容中没有找到 .docx/.xlsx 文件' });
+    return res.status(400).json({ error: scan.badFiles.length > 0
+      ? '这些文件损坏或不是有效的 Office 文件：' + scan.badFiles.join('、')
+      : '上传内容中没有找到 .docx/.xlsx 文件' });
   }
   const tokens = aggregateTokensOf(scan.templates);
   JOBS.set(jobId, { id: jobId, dir, filesDir, month: scan.month, createdAt: Date.now(), tokens });
-  res.json({ ok: true, jobId, files: scan.templates.length, month: scan.month, tokens });
+  res.json({ ok: true, jobId, files: scan.templates.length, month: scan.month, tokens, badFiles: scan.badFiles });
 });
 
 app.post('/api/jobs/:id/generate', (req, res) => {
