@@ -20,6 +20,30 @@
   </header>
 
   <main>
+    <section class="card" id="process-card">
+      <h2>替换文件（上传模板 → 在线生成成品）</h2>
+      <div class="mode-row">
+        <button id="proc-mode-forward" class="mode-btn active" type="button">正向：占位符 → 值</button>
+        <button id="proc-mode-reverse" class="mode-btn" type="button">反向：值 → 键</button>
+      </div>
+      <div class="drop-zone" id="drop-zone">
+        <input id="proc-files" type="file" multiple accept=".docx,.xlsx,.zip" hidden />
+        <p class="drop-main">把模板文件拖到这里，或 <button id="proc-pick-btn" type="button">选择文件…</button></p>
+        <p class="drop-hint">支持 .docx / .xlsx / .zip（可多选，zip 自动解包）· 上传的文件在成品下载后立即从服务器删除</p>
+      </div>
+      <div id="proc-area" class="hidden">
+        <p id="proc-summary" class="toolbar-note"></p>
+        <table id="proc-token-table">
+          <thead><tr><th>状态</th><th>占位符名</th><th>处数</th><th>替换为</th></tr></thead>
+          <tbody id="proc-token-body"></tbody>
+        </table>
+        <div class="gen-row">
+          <button id="proc-generate-btn" type="button">生成并下载</button>
+          <span id="proc-status"></span>
+        </div>
+      </div>
+    </section>
+
     <section class="card" id="table-card">
       <div class="profile-row">
         <label>替换表</label>
@@ -51,7 +75,7 @@
         <a id="export-csv" class="button-link" href="/api/export.csv">导出 CSV</a>
         <a id="backup-link" class="button-link" href="/api/backup">下载备份</a>
       </div>
-      <p class="mapping-note">可把 .xlsx / .csv 替换表文件直接拖到本卡片导入（覆盖同名键）。生成时先整串精确匹配，占位符名以「键-」开头时退回用该键的值（取最长键）。桌面版通过「推送到服务器 / 从服务器拉取」与本中心的权威表同步。</p>
+      <p class="mapping-note">可把 .xlsx / .csv 替换表文件直接拖到本卡片导入（覆盖同名键）。生成时先整串精确匹配，占位符名以「键-」开头时退回用该键的值（取最长键）。桌面版通过「推送到服务器 / 从服务器拉取」与本中心的权威表同步。<b>本中心只维护替换表：模板文件的替换生成请在桌面版进行（先「从服务器拉取」本表）。</b></p>
     </section>
 
     <section class="card" id="api-card">

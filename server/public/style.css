@@ -98,6 +98,24 @@ td button:hover:not(:disabled) { color: var(--destructive); border-color: var(--
 #table-card.drag-over-table { outline: 3px dashed var(--success); outline-offset: -4px; }
 #table-card.drag-over-table .profile-row label { color: var(--success-text); }
 
+/* 替换文件 */
+.drop-zone {
+  border: 2px dashed var(--control-border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.drop-zone.drag-over { border-color: var(--primary); background: var(--accent); color: var(--accent-foreground); }
+.drop-zone .drop-main { margin: 0 0 6px; font-size: 14px; color: var(--foreground); }
+.drop-zone .drop-hint { margin: 6px 0 0; font-size: 12px; }
+#proc-token-table { margin-top: 6px; }
+#proc-token-table td .name { font-family: var(--font-mono); font-size: 12px; }
+#proc-token-table .token-input { width: 320px; }
+#proc-status { font-size: 13px; }
+#proc-status.ok { color: var(--success-text); }
+#proc-status.bad { color: var(--destructive-text); }
+
 /* 可折叠卡片与 API 说明 */
 .card-head.collapsible { cursor: pointer; user-select: none; }
 .card-head.collapsible:hover h2 { color: var(--primary); }

@@ -8,9 +8,12 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const crypto = require('crypto');
+const multer = require('multer');
 const AdmZip = require('adm-zip');
 const store = require('../app/lib/store');
 const { parseMappingFile, exportMappingsFile } = require('../app/lib/importer');
+const { scanSource, generate } = require('../app/lib/ooxml');
 
 const PORT = parseInt(process.env.PORT || '8787', 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -153,6 +156,136 @@ app.put('/api/import', requireAdmin, express.raw({ type: () => true, limit: '20m
   } finally {
     fs.unlinkSync(tmp);
   }
+});
+
+// ---------- 在线替换：上传模板 → 引擎处理 → 下载成品 ----------
+// 任务暂存于服务器临时目录；成品下载后立即删除，未取走则 1 小时后过期清理。
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 50 } });
+const JOBS = new Map();
+const JOB_TTL = 60 * 60 * 1000;
+
+function sweepJobs() {
+  const now = Date.now();
+  for (const [id, job] of JOBS) {
+    if (now - job.createdAt > JOB_TTL) {
+      try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch { /* 忽略 */ }
+      JOBS.delete(id);
+    }
+  }
+}
+
+function aggregateTokensOf(templates) {
+  const all = {};
+  for (const t of templates) for (const [k, v] of Object.entries(t.tokens)) all[k] = (all[k] || 0) + v;
+  return all;
+}
+
+app.post('/api/jobs', upload.array('files', 50), (req, res) => {
+  sweepJobs();
+  const files = req.files || [];
+  if (files.length === 0) return res.status(400).json({ error: '未上传任何文件' });
+  const jobId = crypto.randomUUID();
+  const dir = path.join(os.tmpdir(), 'center-job-' + jobId);
+  const filesDir = path.join(dir, 'files');
+  fs.mkdirSync(filesDir, { recursive: true });
+  try {
+    if (files.length === 1 && /\.zip$/i.test(files[0].originalname)) {
+      new AdmZip(files[0].buffer).extractAllTo(filesDir, true);
+    } else {
+      const used = new Set();
+      for (const f of files) {
+        // multer/busboy 以 latin1 解码 multipart 文件名——从 latin1 还原 UTF-8，保住中文文件名
+        const original = Buffer.from(f.originalname, 'latin1').toString('utf8');
+        let base = path.basename(original).replace(/[\\/:*?"<>|]/g, '_');
+        if (used.has(base)) base = `${Date.now()}-${base}`;
+        used.add(base);
+        fs.writeFileSync(path.join(filesDir, base), f.buffer);
+      }
+    }
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    return res.status(400).json({ error: '压缩包解压失败：' + err.message });
+  }
+  const scan = scanSource(filesDir, 'folder');
+  if (scan.templates.length === 0) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    return res.status(400).json({ error: '上传内容中没有找到 .docx/.xlsx 文件' });
+  }
+  const tokens = aggregateTokensOf(scan.templates);
+  JOBS.set(jobId, { id: jobId, dir, filesDir, month: scan.month, createdAt: Date.now(), tokens });
+  res.json({ ok: true, jobId, files: scan.templates.length, month: scan.month, tokens });
+});
+
+app.post('/api/jobs/:id/generate', (req, res) => {
+  const job = JOBS.get(req.params.id);
+  if (!job) return res.status(404).json({ error: '任务不存在或已过期，请重新上传模板' });
+  const mode = req.body.mode === 'reverse' ? 'reverse' : 'forward';
+  const replacements = (req.body && req.body.replacements) || {};
+  let op;
+  if (mode === 'reverse') {
+    const data = store.load(DATA_DIR);
+    const pairs = Object.entries(data.replacements)
+      .filter(([, v]) => String(v || '').trim())
+      .map(([k, v]) => ({ search: String(v).trim(), replace: k }))
+      .sort((a, b) => b.search.length - a.search.length);
+    if (pairs.length === 0) return res.status(400).json({ error: '替换表为空，反向替换没有可用条目' });
+    op = { reverse: pairs };
+  } else {
+    const scan = scanSource(job.filesDir, 'folder');
+    const all = aggregateTokensOf(scan.templates);
+    const missing = Object.keys(all).filter((k) => !String(replacements[k] || '').trim());
+    if (missing.length > 0) {
+      return res.status(400).json({ error: '以下占位符没有替换值：' + missing.join('、') });
+    }
+    op = { forward: replacements };
+  }
+  const outDirName = String((req.body && req.body.outDirName) || '').trim() || (mode === 'reverse' ? '反向' : '成品');
+  const resultName = outDirName + (job.month ? `-${job.month}` : '') + '.zip';
+  const outDir = path.join(job.dir, 'out');
+  fs.rmSync(outDir, { recursive: true, force: true });
+  const result = generate(job.filesDir, 'folder', outDir, op);
+  if (mode === 'forward' && result.leftovers.length > 0) {
+    return res.status(400).json({ error: '安全网触发，生成结果仍残留占位符：' +
+      result.leftovers.map((l) => `${l.rel}: ${Object.keys(l.tokens).join('、')}`).join('；') });
+  }
+  const zipPath = path.join(job.dir, 'result.zip');
+  const outZip = new AdmZip();
+  const addDir = (base, rel) => {
+    for (const f of fs.readdirSync(base, { withFileTypes: true })) {
+      const abs = path.join(base, f.name);
+      const relPath = rel ? `${rel}/${f.name}` : f.name;
+      if (f.isDirectory()) addDir(abs, relPath);
+      else outZip.addFile(relPath, fs.readFileSync(abs));
+    }
+  };
+  addDir(outDir, '');
+  outZip.writeZip(zipPath);
+  job.result = zipPath;
+  job.resultName = resultName;
+  res.json({
+    ok: true,
+    download: `/api/jobs/${job.id}/result`,
+    filename: resultName,
+    replacedSummary: result.files.map((f) => ({ rel: f.rel, replaced: f.replaced })),
+    remaining: mode === 'reverse' ? result.remaining.map((l) => ({ rel: l.rel, tokens: Object.keys(l.tokens) })) : [],
+  });
+});
+
+app.get('/api/jobs/:id/result', (req, res) => {
+  const job = JOBS.get(req.params.id);
+  if (!job || !job.result || !fs.existsSync(job.result)) {
+    return res.status(404).json({ error: '生成结果不存在或已过期，请重新上传模板' });
+  }
+  res.download(job.result, job.resultName, () => {
+    // 成品交付后立即删除该任务的全部临时文件（含上传的模板）
+    try { fs.rmSync(job.dir, { recursive: true, force: true }); } catch { /* 忽略 */ }
+    JOBS.delete(req.params.id);
+  });
+});
+
+// 请求处理失败统一返回 JSON（如上传超限）
+app.use((err, _req, res, _next) => {
+  res.status(400).json({ error: '请求处理失败：' + err.message });
 });
 
 // 导出与备份下载

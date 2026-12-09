@@ -395,8 +395,72 @@ const e2eAuth = (async () => {
   }
 })();
 
+// ---------- 10. 网页在线替换：上传 → 生成 → 下载 ----------
+console.log('[10] center web: 上传模板在线生成');
+const e2eWeb = (async () => {
+  const { spawn } = require('child_process');
+  const serverJs = path.join(__dirname, '..', '..', 'server', 'server.js');
+  const dataDir = fs.mkdtempSync(path.join(os8.tmpdir(), 'center-web-'));
+  const child = spawn(process.execPath, [serverJs], {
+    env: { ...process.env, DATA_DIR: dataDir, PORT: '8795' },
+    stdio: 'ignore',
+  });
+  try {
+    let ready = false;
+    for (let i = 0; i < 30 && !ready; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      try { await fetch('http://localhost:8795/api/version'); ready = true; } catch { /* 未就绪 */ }
+    }
+    check(ready, '10-0 中心服务启动');
+    const url = 'http://localhost:8795';
+
+    // 构造演示 docx（中文文件名）
+    const d = new AdmZip();
+    d.addFile('[Content_Types].xml', Buffer.from(
+      `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`));
+    d.addFile('_rels/.rels', Buffer.from(
+      `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`));
+    d.addFile('word/document.xml', Buffer.from(
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` +
+      ['{{单位名称}}汇总表', '学生甲 {{项目A-zsx}}', '学生乙 {{项目B-ls}}'].map((p) => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`).join('') +
+      `</w:body></w:document>`));
+    const docxBuf = d.toBuffer();
+
+    const fd = new FormData();
+    fd.append('files', new Blob([docxBuf]), '演示汇总表-2026年10月.docx');
+    const up = await fetch(url + '/api/jobs', { method: 'POST', body: fd }).then((r) => r.json());
+    eq(up.month, '2026年10月', '10a 上传扫描月份（中文文件名经 latin1 还原）');
+    eq(up.tokens, { '单位名称': 1, '项目A-zsx': 1, '项目B-ls': 1 }, '10b token 计数');
+
+    const g1 = await fetch(url + `/api/jobs/${up.jobId}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'forward', replacements: {} }),
+    });
+    eq(g1.status, 400, '10c 缺替换值被拒');
+
+    const g2 = await fetch(url + `/api/jobs/${up.jobId}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'forward', replacements: { '单位名称': '某某中心', '项目A-zsx': '全称A', '项目B-ls': '全称B' } }),
+    }).then((r) => r.json());
+    check(!!g2.download, '10d 生成并给出下载地址');
+
+    const zipBuf = Buffer.from(await fetch(url + g2.download).then((r) => r.arrayBuffer()));
+    const zip = new AdmZip(zipBuf);
+    const docEntry = zip.getEntries().find((e) => e.entryName.endsWith('.docx'));
+    const innerDocx = new AdmZip(docEntry.getData());
+    const doc = innerDocx.getEntry('word/document.xml').getData().toString('utf8');
+    check(doc.includes('某某中心汇总表') && doc.includes('全称A') && doc.includes('全称B') && !doc.includes('{{'), '10e 成品内容正确（两层解包）');
+    check(zip.getEntries().some((e) => e.entryName.includes('2026年10月')), '10f zip 内文件名中文完好');
+  } finally {
+    child.kill();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+})();
+
 // ---------- 汇总 ----------
-Promise.all([e2e, e2eAuth]).then(() => {
+Promise.all([e2e, e2eAuth, e2eWeb]).then(() => {
   console.log(failed ? `\n${failed} 项失败` : '\n全部通过');
   process.exit(failed ? 1 : 0);
 }).catch((e) => {

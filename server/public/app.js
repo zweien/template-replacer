@@ -236,6 +236,175 @@ async function importFile(file) {
 }
 
 // ---------- 事件 ----------
+// ---------- 替换文件（上传 → 在线生成） ----------
+let procMode = 'forward';
+let procJob = null;   // { jobId, tokens, month, files }
+let procAdhoc = {};   // 未匹配占位符的输入
+let procPersist = {};
+
+function setProcMode(next) {
+  procMode = next;
+  $('proc-mode-forward').classList.toggle('active', next === 'forward');
+  $('proc-mode-reverse').classList.toggle('active', next === 'reverse');
+  if (procJob) renderProcTokens();
+}
+
+function procStatus(msg, isErr) {
+  const el = $('proc-status');
+  el.textContent = msg;
+  el.className = isErr ? 'bad' : '';
+}
+
+function procResolved(token) {
+  const mapped = String(store.replacements[token] || '').trim();
+  if (mapped) return mapped;
+  return (procAdhoc[token] || '').trim();
+}
+
+function renderProcTokens() {
+  const tbody = $('proc-token-body');
+  tbody.textContent = '';
+  const entries = Object.entries(procJob.tokens).sort((a, b) => a[0].localeCompare(b[0], 'zh'));
+  let canGenerate = true;
+  for (const [token, count] of entries) {
+    const tr = document.createElement('tr');
+    const tdStatus = document.createElement('td');
+    const tdName = document.createElement('td');
+    tdName.className = 'name';
+    tdName.textContent = token;
+    const tdCount = document.createElement('td');
+    tdCount.textContent = String(count);
+    const tdValue = document.createElement('td');
+    if (procMode === 'reverse') {
+      tdStatus.className = 'status-skip';
+      tdStatus.textContent = '－';
+      tdValue.textContent = '以权威表反向替换（值→键），文档中未出现的自动跳过';
+    } else {
+      const v = procResolved(token);
+      if (v) {
+        tdStatus.className = 'status-ok';
+        tdStatus.textContent = '✓';
+        tdValue.textContent = v;
+      } else {
+        canGenerate = false;
+        tdStatus.className = 'status-bad';
+        tdStatus.textContent = '✗';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'token-input';
+        input.placeholder = '输入替换值';
+        input.value = procAdhoc[token] || '';
+        input.addEventListener('input', () => {
+          procAdhoc[token] = input.value;
+          const now = procResolved(token);
+          tdStatus.textContent = now ? '✓' : '✗';
+          tdStatus.className = now ? 'status-ok' : 'status-bad';
+        });
+        tdValue.appendChild(input);
+        const label = document.createElement('label');
+        label.className = 'persist-label';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        if (procPersist[token] === undefined) procPersist[token] = true;
+        cb.checked = procPersist[token] !== false;
+        cb.addEventListener('change', () => { procPersist[token] = cb.checked; });
+        label.append(cb, document.createTextNode('存入替换表'));
+        tdValue.appendChild(label);
+      }
+    }
+    tr.append(tdStatus, tdName, tdCount, tdValue);
+    tbody.appendChild(tr);
+  }
+  $('proc-generate-btn').disabled = procMode === 'forward' && !canGenerate;
+}
+
+async function procScan(files) {
+  const fd = new FormData();
+  for (const f of files) fd.append('files', f, f.name);
+  procStatus('上传中…');
+  try {
+    const r = await fetch('/api/jobs', { method: 'POST', body: fd });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `上传失败 (${r.status})`);
+    procJob = data;
+    procAdhoc = {};
+    procPersist = {};
+    $('proc-area').classList.remove('hidden');
+    $('proc-summary').textContent = `${data.files} 个模板文件` + (data.month ? ` · ${data.month}` : '');
+    renderProcTokens();
+    procStatus('');
+  } catch (err) {
+    procStatus(err.message, true);
+  }
+}
+
+async function procGenerate() {
+  if (!procJob) return;
+  const replacements = {};
+  for (const token of Object.keys(procJob.tokens)) replacements[token] = procResolved(token);
+  const persistTokens = procMode === 'forward'
+    ? Object.keys(procPersist).filter((t) => procPersist[t])
+    : [];
+  procStatus('生成中…');
+  try {
+    const r = await apiWrite(`/api/jobs/${procJob.jobId}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: procMode, replacements, persistTokens }),
+    });
+    // 触发成品 zip 下载；服务端在交付后立即删除本次上传与成品
+    const a = document.createElement('a');
+    a.href = r.download;
+    a.download = r.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    procStatus(`成品已生成：${r.filename}（服务器已删除本次上传文件）`);
+    if (r.remaining && r.remaining.length > 0) {
+      log(`反向替换提示：${r.remaining.map((x) => x.rel).join('、')} 中仍有未替换的值`);
+    }
+    // 当场补录落表（需管理员口令时会自动走验证流程）
+    if (persistTokens.length > 0) {
+      for (const t of persistTokens) store.replacements[t] = replacements[t];
+      await saveActive();
+      await reloadStore();
+      renderStore();
+    }
+  } catch (err) {
+    procStatus(err.message, true);
+  }
+}
+
+function setupProcessEvents() {
+  $('proc-pick-btn').addEventListener('click', () => $('proc-files').click());
+  $('proc-files').addEventListener('change', () => {
+    procScan(Array.from($('proc-files').files));
+    $('proc-files').value = '';
+  });
+  $('proc-mode-forward').addEventListener('click', () => setProcMode('forward'));
+  $('proc-mode-reverse').addEventListener('click', () => setProcMode('reverse'));
+  $('proc-generate-btn').addEventListener('click', procGenerate);
+  const zone = $('drop-zone');
+  let depth = 0;
+  zone.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    depth++;
+    zone.classList.add('drag-over');
+  });
+  zone.addEventListener('dragover', (e) => e.preventDefault());
+  zone.addEventListener('dragleave', () => {
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) zone.classList.remove('drag-over');
+  });
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    depth = 0;
+    zone.classList.remove('drag-over');
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (files.length > 0) procScan(files);
+  });
+}
+
 function setupEvents() {
   $('add-btn').addEventListener('click', addEntry);
   $('profile-select').addEventListener('change', () =>
@@ -261,6 +430,7 @@ function setupEvents() {
     $('import-file').value = '';
   });
   setupTableDrop();
+  setupProcessEvents();
   $('api-card-head').addEventListener('click', () => {
     const collapsed = $('api-card').classList.toggle('collapsed');
     $('api-chevron').textContent = collapsed ? '▸' : '▾';
