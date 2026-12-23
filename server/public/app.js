@@ -261,6 +261,13 @@ function procResolved(token) {
   return (procAdhoc[token] || '').trim();
 }
 
+function updateGenerateState() {
+  if (!procJob) { $('proc-generate-btn').disabled = true; return; }
+  const allResolved = procMode === 'reverse' ||
+    Object.keys(procJob.tokens).every((t) => procResolved(t) !== '');
+  $('proc-generate-btn').disabled = !allResolved;
+}
+
 function renderProcTokens() {
   const tbody = $('proc-token-body');
   tbody.textContent = '';
@@ -299,6 +306,7 @@ function renderProcTokens() {
           const now = procResolved(token);
           tdStatus.textContent = now ? '✓' : '✗';
           tdStatus.className = now ? 'status-ok' : 'status-bad';
+          updateGenerateState(); // 键入时实时刷新生成按钮可用态（与桌面版修复一致）
         });
         tdValue.appendChild(input);
         const label = document.createElement('label');
@@ -315,7 +323,7 @@ function renderProcTokens() {
     tr.append(tdStatus, tdName, tdCount, tdValue);
     tbody.appendChild(tr);
   }
-  $('proc-generate-btn').disabled = procMode === 'forward' && !canGenerate;
+  updateGenerateState();
 }
 
 async function procScan(files) {
